@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { open as openFile } from "node:fs/promises";
@@ -648,23 +648,54 @@ export function writeUpdater(plan: InstallPlan) {
     "utf8",
   );
 }
+// The updater must outlive this process. When the desktop app quits, Windows can tear down every
+// process that was started from it (job objects), including a detached child. Win32_Process.Create
+// starts the updater from the WMI service instead, outside that process tree.
 export function launchUpdater(plan: InstallPlan) {
-  const child = spawn(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-WindowStyle",
-      "Hidden",
-      "-File",
-      plan.script,
-      "-Config",
-      plan.config,
-    ],
-    { detached: true, stdio: "ignore", windowsHide: true },
-  );
+  const args = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-WindowStyle",
+    "Hidden",
+    "-File",
+    plan.script,
+    "-Config",
+    plan.config,
+  ];
+  if (process.platform === "win32") {
+    const commandLine =
+      "powershell.exe " +
+      args.map((a) => (/[\s"]/.test(a) ? '"' + a + '"' : a)).join(" ");
+    try {
+      const launched = spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:SKIN_STUDIO_UPDATER_COMMAND }; if ($r.ReturnValue -ne 0) { exit 1 }",
+        ],
+        {
+          env: { ...process.env, SKIN_STUDIO_UPDATER_COMMAND: commandLine },
+          stdio: "ignore",
+          windowsHide: true,
+          timeout: 20000,
+        },
+      );
+      if (launched.status === 0) return;
+    } catch {
+      // Fall back to a direct child below.
+    }
+  }
+  const child = spawn("powershell.exe", args, {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  });
   child.unref();
   return child;
 }

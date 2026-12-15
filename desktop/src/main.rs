@@ -104,7 +104,7 @@ struct Service(Child);
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.0.stdin.take();
-        for _ in 0..20 {
+        for _ in 0..200 {
             if let Ok(Some(_)) = self.0.try_wait() {
                 return;
             }
