@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EyeOff, Layers } from "@lucide/svelte";
   import type { Sheet } from "./design.ts";
+  export let selected: number;
   export let stack: Sheet[];
 </script>
 
@@ -9,7 +10,14 @@
 </h2>
 <div class="stack">
   {#each [...stack].reverse() as sheet}
-    <div class="row" class:dim={!sheet.visible}>
+    <button
+      class="row"
+      class:on={sheet.key === selected}
+      disabled={!sheet.visible || !sheet.opacity}
+      aria-pressed={sheet.key === selected}
+      on:click={() => (selected = sheet.key)}
+      class:dim={!sheet.visible}
+    >
       <span class="sheet-name" title={sheet.name}>
         <Layers size={14} />
         <span>{sheet.name}</span>
@@ -20,7 +28,7 @@
       {#if !sheet.visible}
         <span class="meta" title="Gizli katman"><EyeOff size={13} /></span>
       {/if}
-    </div>
+    </button>
   {/each}
 </div>
 
@@ -45,7 +53,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
+    justify-content: flex-start;
+    min-height: 32px;
     padding: 0 8px;
     font-size: 12px;
     border-radius: 8px;

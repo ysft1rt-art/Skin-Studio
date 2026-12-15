@@ -108,7 +108,7 @@ try {
   });
   await welcome.waitFor();
   const logos = welcome.locator(".mark img");
-  assert.equal(await logos.count(), 9);
+  assert.equal(await logos.count(), 10);
   await logos.evaluateAll((images) =>
     Promise.all(images.map((image) => (image as HTMLImageElement).decode())),
   );
@@ -129,7 +129,7 @@ try {
   await page.getByText("Sürüm 1").waitFor();
   await page.evaluate(() => document.fonts.ready);
 
-  // Verify AI slop and edit controls are absent
+  // Verify workspace labels
   assert.equal(await page.getByText("Canlı vitrin").count(), 0);
   assert.equal(
     await page.getByRole("button", { name: "İnce ayar" }).count(),
@@ -174,7 +174,7 @@ try {
   );
   await page.screenshot({ path: "test-output/studio-dark.png" });
 
-  // Verify web API rejects skin mutations (read-only enforcement)
+  // Reject undo at the beginning of project history
   const mutateRes = await page.evaluate(async () => {
     const r = await fetch("/api", {
       method: "POST",
@@ -273,12 +273,14 @@ try {
   await btn("MineSkin'e yükle").click();
   const uploadDialog = page.locator("dialog[open]");
   assert.equal(await uploadDialog.locator('input[type="password"]').count(), 0);
+  await uploadDialog.getByLabel("Görünürlük").click();
   assert.deepEqual(
-    await uploadDialog
-      .locator("option")
-      .evaluateAll((items) => items.map((item) => item.getAttribute("value"))),
-    ["unlisted", "public"],
+    (await uploadDialog.getByRole("option").allTextContents()).map((s) =>
+      s.trim(),
+    ),
+    ["Liste dışı (yalnızca bağlantıyla)", "Herkese açık"],
   );
+  await uploadDialog.getByRole("combobox").click();
   await page
     .locator("dialog[open]")
     .getByRole("button", { name: "MineSkin'e yükle" })
@@ -313,9 +315,12 @@ try {
   await rev(3);
   await btn("Proje yönetimi").click();
   await btn("Arşiv").click();
-  await btn("Geri al").click();
   await page
-    .locator(".project-name")
+    .locator("dialog[open]")
+    .getByRole("button", { name: "Geri al", exact: true })
+    .click();
+  await page
+    .getByLabel("Proje seç")
     .filter({ hasText: "Deneme · Kopya" })
     .waitFor();
   await rev(3);
@@ -325,7 +330,9 @@ try {
   await page.getByText("Yedek doğrulandı.").waitFor();
   // Update modes, manual check, verified download and release notes.
   await btn("Hakkında").click();
-  await page.getByLabel("Güncelleme denetimi").selectOption("manual");
+  const mode = page.getByRole("combobox", { name: "Güncelleme denetimi" });
+  await mode.click();
+  await page.getByRole("option", { name: "Elle denetle" }).click();
   await page.getByText("Güncellemeler elle denetlenecek.").waitFor();
   updateTag = "v999.0.0";
   await btn("Güncellemeleri denetle").click();
@@ -334,10 +341,7 @@ try {
   await btn("İndir").click();
   await page.getByText(/Güncelleme indirildi · v999\.0\.0/).waitFor();
   await page.screenshot({ path: "test-output/updates.png" });
-  assert.equal(
-    await page.getByLabel("Güncelleme denetimi").inputValue(),
-    "manual",
-  );
+  assert.equal((await mode.innerText()).trim(), "Elle denetle");
   // SSE pushes update state changes from the server without a reload.
   await page.evaluate(() =>
     fetch("/api", {
@@ -346,19 +350,63 @@ try {
       body: JSON.stringify({ cmd: "update_mode", mode: "notify" }),
     }),
   );
-  await page.waitForFunction(
-    () =>
-      (document.querySelector("#update-mode") as HTMLSelectElement | null)
-        ?.value === "notify",
-  );
+  await mode.getByText("Otomatik denetle", { exact: true }).waitFor();
   await btn("Yönetimi kapat").click();
   await page.reload();
   await rev(3);
-  assert.equal(await page.getByLabel("Proje seç").inputValue(), "2");
+  assert.match(await page.getByLabel("Proje seç").innerText(), /#2/);
   assert.equal(
     await page.evaluate(() => document.documentElement.dataset.theme),
     "dark",
   );
+  // A drag on the face is a single persistent edit.
+  await btn("Kalem").click();
+  const faceCanvas = page.locator(".detail canvas");
+  await faceCanvas.scrollIntoViewIfNeeded();
+  const bounds = (await faceCanvas.boundingBox())!;
+  const lineY = bounds.y + bounds.height / 16;
+  await page.mouse.move(bounds.x + bounds.width / 16, lineY);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + (bounds.width * 15) / 16, lineY);
+  await page.mouse.up();
+  await rev(4);
+  const firstRow = () =>
+    page.evaluate(async () => {
+      const { pixels } = await (await fetch("/api/2")).json();
+      return pixels.slice(4 * (8 * 64 + 8), 4 * (8 * 64 + 16));
+    });
+  const drawn = Array(8).fill([120, 86, 255, 255]).flat();
+  assert.deepEqual(await firstRow(), drawn);
+  await btn("Geri al").click();
+  await rev(5);
+  assert.notDeepEqual(await firstRow(), drawn);
+  await page.keyboard.press("Control+y");
+  await rev(6);
+  await page.reload();
+  await rev(6);
+  assert.deepEqual(await firstRow(), drawn);
+  await btn("Silgi").click();
+  await faceCanvas.click({ position: { x: 3, y: 3 } });
+  await rev(7);
+  assert.equal((await firstRow())[3], 0);
+  await btn("Damlalık").click();
+  await faceCanvas.click({ position: { x: bounds.width / 2, y: 3 } });
+  assert.equal(await page.getByLabel("Çizim rengi").inputValue(), "#7856ff");
+  assert.equal(await btn("Kalem").getAttribute("aria-pressed"), "true");
+  const view = page.locator("canvas.viewport");
+  await view.click();
+  await rev(8);
+  await btn("2B").click();
+  const { width, height } = (await view.boundingBox())!;
+  const scale = Math.min(width, height) / 72;
+  await view.click({
+    position: {
+      x: width / 2 + (8.5 - 32) * scale,
+      y: height / 2 + (8.5 - 32) * scale,
+    },
+  });
+  await rev(9);
+  assert.deepEqual(await firstRow(), drawn);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Proje yönetimi").click();

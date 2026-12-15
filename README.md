@@ -14,6 +14,14 @@ Minecraft için 64×64 Classic ve Slim skinler tasarla, modeli 3B olarak incele 
 4. Soldan bir vücut parçası seç. **Ana** ve **Dış** katmanları incele, yürüyüşü görmek için oynat düğmesine bas.
 5. **PNG indir** ile dosyayı bilgisayarına kaydet. Paylaşmak istersen **MineSkin** üzerinden yükleyebilirsin. Varsayılan **Liste dışı** seçeneğinde bağlantıyı bilenler skini görebilir.
 
+## Elle düzenle
+
+**Kalem** aracını ve rengini seç. 3B modelde, 2B haritada veya soldaki yüzey ızgarasında tıkla ya da sürükle. **Damlalık** renk alır ve kaleme döner. **Silgi** seçili tasarım katmanındaki pikselleri şeffaflaştırır. Alttaki renkler görünebilir.
+
+**Katmanlar** listesinden üzerinde çalışacağın tasarımı seç. 3B modelde **Yüzey → Ana / Dış** seçimi hangi yüzeye çizileceğini belirler. 2B haritada doğrudan tıkladığın alan düzenlenir. Modeli döndürmek için **Gezin** aracına geç.
+
+Her çizgi otomatik kaydedilir. **Ctrl+Z** ve **Ctrl+Y** ortak proje geçmişinde geri ve ileri gider. Ajanın yaptığı değişiklikler de bu geçmişe dahildir.
+
 ## Bir ajanla tasarla
 
 **Ajanlar** menüsünde Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI, OpenCode veya Hermes Agent için **Bağla** ve ardından **Test et** düğmesine bas. Ajanı yeniden başlatıp yeni bir sohbette şu örneği dene.

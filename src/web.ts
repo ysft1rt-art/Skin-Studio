@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import * as db from "./store.ts";
-import { id, change } from "./schema.ts";
+import { id, change, ops } from "./schema.ts";
 const port = Number(process.env.SKIN_PORT ?? 37164);
 let host: string, origin: string;
 const sseClients = new Set<ServerResponse>();
@@ -67,6 +67,21 @@ async function backgroundUpdateCheck() {
   }
 }
 const commands = z.discriminatedUnion("cmd", [
+  z
+    .object({
+      cmd: z.literal("stroke"),
+      ...change,
+      key: z.number().int().nonnegative(),
+      ops: ops.refine((list) => list.every((op) => op.op === "pixels")),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("history"),
+      ...change,
+      action: z.enum(["undo", "redo"]),
+    })
+    .strict(),
   z
     .object({
       cmd: z.literal("settings"),
@@ -124,6 +139,14 @@ const commands = z.discriminatedUnion("cmd", [
 ]);
 async function run(c: z.infer<typeof commands>) {
   switch (c.cmd) {
+    case "stroke":
+      return db.update(c.id, c.revision, {
+        action: "paint",
+        key: c.key,
+        ops: c.ops,
+      });
+    case "history":
+      return db.update(c.id, c.revision, c.action);
     case "settings":
       if (c.agentsSeen) db.setSetting("agentsSeen", "1");
       if (c.theme) db.setSetting("theme", c.theme);

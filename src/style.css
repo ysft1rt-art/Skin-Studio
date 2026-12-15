@@ -890,3 +890,27 @@ header.mini {
     border-top: 1px solid var(--line);
   }
 }
+.brushes {
+  top: 50%;
+  transform: translateY(-50%);
+  left: 16px;
+  flex-direction: column;
+}
+.brushes button, .brushes input {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+}
+.brushes input {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+}
+.brushes input::-webkit-color-swatch-wrapper { padding: 0; }
+.brushes input::-webkit-color-swatch { border-radius: 7px; border: 1px solid var(--line); }
+.brushes hr { width: 24px; margin: 3px; }
+canvas.painting, canvas.painting:active { cursor: crosshair; touch-action: none; }
+@media(max-height: 510px) {
+  .brushes { left: 4px; max-height: 65%; overflow: auto; }
+  .brushes > * { flex-shrink: 0; }
+}

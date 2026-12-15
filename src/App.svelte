@@ -1,6 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
+    Pencil,
+    Eraser,
+    Pipette,
+    Undo2,
+    Redo2,
     Download,
     Eye,
     EyeOff,
@@ -37,7 +42,9 @@
   import ConfirmHost from "./ConfirmHost.svelte";
   import Tooltip from "./Tooltip.svelte";
   import { themes, isThemeId, isDarkTheme, type ThemeId } from "./themes.ts";
-  import { baseSheet, type Sheet } from "./design.ts";
+  import { Stroke } from "./stroke.ts";
+  import { offset, hex } from "./skin.ts";
+  import { composite, baseSheet, type Sheet } from "./design.ts";
   import {
     parts,
     faces,
@@ -128,13 +135,70 @@
         y: number;
         startX: number;
         startY: number;
-        mode: "rotate" | "pan";
+        mode: "rotate" | "pan" | "paint";
         id: number;
       }
     | undefined;
 
+  const tools = [
+    ["view", "Gezin", MousePointer2],
+    ["draw", "Kalem", Pencil],
+    ["erase", "Silgi", Eraser],
+    ["pick", "Damlalık", Pipette],
+  ] as const;
+  let tool: string = "view",
+    ink = "#7856ff",
+    selected = 0;
+  let stroke: Stroke | undefined,
+    busy = false;
+  let draft: Pixels | undefined;
+  let detail: HTMLCanvasElement | undefined;
+  async function edit(command: object) {
+    if (!m || busy || comparing || drag) return;
+    const { id, revision } = m;
+    busy = true;
+    try {
+      await api("/api", { ...command, id, revision });
+      if (m?.id === id) await load(id);
+    } catch (error) {
+      await sync();
+      tell(error instanceof Error ? error.message : "Kaydedilemedi");
+    } finally {
+      draft = undefined;
+      busy = false;
+    }
+  }
+
+  function mark(e: PointerEvent) {
+    const h = locate(e, tool === "pick");
+    if (!h || (m?.locks.includes(h.r.part) && tool !== "pick")) {
+      if (h && !stroke?.previous) tell(names[h.r.part] + " kilitli");
+      stroke?.sample();
+      return;
+    }
+    const { r: target, x, y } = h;
+    part = target.part;
+    face = target.face;
+    layer = target.layer;
+    if (tool === "pick") {
+      const i = offset(target, x, y);
+      if (p[i + 3]) {
+        ink = hex(p, i).slice(0, 7);
+        tool = "draw";
+      } else tell("Bu piksel şeffaf");
+      return;
+    }
+    if (stroke?.sample(h)) {
+      draft = composite(
+        stack.map((sheet) =>
+          sheet.key === selected ? { ...sheet, pixels: stroke!.pixels } : sheet,
+        ),
+      );
+    }
+  }
+
   $: dark = isDarkTheme(theme);
-  $: displayPixels = comparing && prevPixels ? prevPixels : p;
+  $: displayPixels = comparing && prevPixels ? prevPixels : (draft ?? p);
   $: r = rect(m?.model ?? "classic", { part, face, layer });
   $: report = inspect(m?.model ?? "classic", p);
   $: if (m && canvas && cw && ch)
@@ -328,7 +392,11 @@
       noticedVersion = latest;
       tell(`Yeni sürüm mevcut: v${latest}`);
     }
-    if (latest && status.download.state === "ready" && latest !== readyNotified) {
+    if (
+      latest &&
+      status.download.state === "ready" &&
+      latest !== readyNotified
+    ) {
       readyNotified = latest;
       if (status.mode === "auto" && status.canInstall)
         tell(`Güncelleme hazır: uygulama kapatılınca v${latest} kurulacak`);
@@ -355,6 +423,12 @@
       pending = true;
       return;
     }
+    draft = undefined;
+    if (
+      m?.id !== meta.id ||
+      !raw.some((s) => s.key === selected && s.visible && s.opacity)
+    )
+      selected = raw.findLast((s) => s.visible && s.opacity)?.key ?? 0;
     m = meta;
     p = new Uint8ClampedArray(pixels);
     comparing = false;
@@ -444,17 +518,39 @@
     stride = 0;
   }
 
-  function locate(e: PointerEvent) {
+  function locate(e: PointerEvent, sample = true) {
     const el = e.currentTarget as HTMLCanvasElement,
       b = el.getBoundingClientRect();
     const x = (e.clientX - b.left) / b.width,
       y = (e.clientY - b.top) / b.height;
     if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
-    return hit?.(Math.floor(x * cw), Math.floor(y * ch), true);
+    if (el === detail)
+      return { r, x: Math.floor(x * r.w), y: Math.floor(y * r.h) };
+    return hit?.(Math.floor(x * cw), Math.floor(y * ch), sample);
   }
 
   function start(e: PointerEvent) {
     if (!m || drag) return;
+    if (busy) {
+      tell("Kaydetme sürüyor, tekrar dene");
+      return;
+    }
+    const paint =
+      !mini && !comparing && tool !== "view" && e.button === 0 && !e.shiftKey;
+    if (!paint && e.currentTarget === detail) return;
+    if (paint) {
+      playing = false;
+      if (tool === "pick") {
+        mark(e);
+        return;
+      }
+      const sheet = stack.find((s) => s.key === selected);
+      if (!sheet) return;
+      stroke = new Stroke(
+        sheet.pixels,
+        tool === "erase" ? "#00000000" : ink.toLowerCase(),
+      );
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = {
       x: e.clientX,
@@ -462,15 +558,18 @@
       startX: e.clientX,
       startY: e.clientY,
       id: e.pointerId,
-      mode:
-        flat || e.shiftKey || e.button === 1 || e.button === 2
+      mode: paint
+        ? "paint"
+        : flat || e.shiftKey || e.button === 1 || e.button === 2
           ? "pan"
           : "rotate",
     };
+    if (paint) mark(e);
   }
 
   function move(e: PointerEvent) {
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.mode === "paint") return mark(e);
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
     if (drag.mode === "rotate") {
@@ -487,7 +586,9 @@
   function end(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return;
     const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
-    if (moved < 5) {
+    const drawing = drag.mode === "paint";
+    if (drawing && e.type === "pointerup") mark(e);
+    if (!drawing && moved < 5) {
       const h = locate(e);
       if (h) {
         part = h.r.part;
@@ -496,6 +597,13 @@
       }
     }
     drag = undefined;
+    if (drawing) {
+      const ops = [...stroke!.groups.values()];
+      stroke = undefined;
+      if (e.type === "pointerup" && ops.length)
+        void edit({ cmd: "stroke", key: selected, ops });
+      else draft = undefined;
+    }
     if (pending) {
       pending = false;
       void sync("agent");
@@ -503,6 +611,17 @@
   }
 
   function key(e: KeyboardEvent) {
+    if (
+      document.querySelector("dialog[open]") ||
+      (e.target instanceof HTMLElement &&
+        e.target.closest("input,textarea,select,[contenteditable]"))
+    )
+      return;
+    if ((e.ctrlKey || e.metaKey) && ["KeyZ", "KeyY"].includes(e.code)) {
+      e.preventDefault();
+      const action = e.shiftKey || e.code === "KeyY" ? "redo" : "undo";
+      if (m?.[action]) void edit({ cmd: "history", action });
+    }
     if (e.code === "Escape") {
       full = false;
       themeMenuOpen = false;
@@ -720,7 +839,7 @@
 <main class:full class:mini>
   {#if !mini}
     <aside class="left">
-      <Sheets {stack} />
+      <Sheets {stack} bind:selected />
       <hr />
       <h2>
         Parçalar
@@ -795,6 +914,12 @@
       </h2>
       <div class="detail">
         <canvas
+          bind:this={detail}
+          class:painting={tool !== "view" && !comparing}
+          on:pointerdown={start}
+          on:pointermove={move}
+          on:pointerup={end}
+          on:pointercancel={end}
           aria-label="Yüzey önizlemesi"
           use:preview={{ p: displayPixels, r, grid: true, dark }}
         ></canvas>
@@ -815,7 +940,11 @@
               style:background={hexCode}
               title={hexCode}
               aria-label={hexCode}
-              on:click={() => copyColor(hexCode)}
+              on:click={() => {
+                ink = hexCode.toLowerCase();
+                tool = "draw";
+                void copyColor(hexCode);
+              }}
             ></button>
           {/each}
         </div>
@@ -837,6 +966,7 @@
     <canvas
       aria-label="Skin çalışma alanı"
       class="viewport"
+      class:painting={tool !== "view" && !comparing && !mini}
       bind:this={canvas}
       bind:clientWidth={cw}
       bind:clientHeight={ch}
@@ -848,6 +978,44 @@
       on:wheel|preventDefault={(e) => changeZoom(e.deltaY > 0 ? -0.1 : 0.1)}
     ></canvas>
 
+    {#if m && !mini && !comparing}
+      <div class="brushes float" role="group" aria-label="Çizim araçları">
+        {#each tools as [id, label, Icon]}
+          <button
+            title={label}
+            aria-label={label}
+            class:on={tool === id}
+            aria-pressed={tool === id}
+            on:click={() => {
+              tool = id;
+              playing = false;
+            }}><svelte:component this={Icon} size={16} /></button
+          >
+        {/each}
+        <input
+          type="color"
+          aria-label="Çizim rengi"
+          title={ink}
+          bind:value={ink}
+          on:input={() => (tool = "draw")}
+        />
+        <hr />
+        <button
+          title="Geri al (Ctrl+Z)"
+          aria-label="Geri al"
+          disabled={busy || !m.undo}
+          on:click={() => edit({ cmd: "history", action: "undo" })}
+          ><Undo2 size={16} /></button
+        >
+        <button
+          title="Yinele (Ctrl+Y)"
+          aria-label="Yinele"
+          disabled={busy || !m.redo}
+          on:click={() => edit({ cmd: "history", action: "redo" })}
+          ><Redo2 size={16} /></button
+        >
+      </div>
+    {/if}
     <div class="views float quick-angles">
       <button
         class:on={!flat}
@@ -944,7 +1112,17 @@
   {#if !mini}
     <div class="spacer"></div>
     <span class="help"
-      ><MousePointer2 size={13} />Sürükle: döndür · Tekerlek: yakınlaştır</span
+      ><MousePointer2 size={13} />{#if busy}Kaydediliyor…
+      {:else if comparing || tool === "view"}{flat
+          ? "Sürükleyerek taşı"
+          : "Sürükleyerek döndür"} · Tekerlekle yakınlaştır
+      {:else if tool === "pick"}Renk almak için bir piksele tıkla
+      {:else}{tool === "erase" ? "Silgi" : "Kalem"} · {flat
+          ? "2B"
+          : layer === "base"
+            ? "Ana"
+            : "Dış"} · {stack.find((s) => s.key === selected)?.name} · Ctrl+Z ile
+        geri al{/if}</span
     >
   {/if}
   <div class="spacer"></div>
