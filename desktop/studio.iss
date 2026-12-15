@@ -82,6 +82,43 @@ begin
    end;
 end;
 
+procedure CleanOldRuntimes;
+var Found: TFindRec; Dir: String;
+begin
+ Dir := ExpandConstant('{app}\');
+ if FindFirst(Dir + 'node.exe.old-*', Found) then
+   try
+     repeat
+       { Fails silently while an agent still runs that copy; retried next time. }
+       DeleteFile(Dir + Found.Name);
+     until not FindNext(Found);
+   finally
+     FindClose(Found);
+   end;
+end;
+
+{ A running exe cannot be overwritten but can be renamed, so agents that keep
+  node.exe open (MCP servers) no longer block updates. }
+function MoveRuntimeAside: Boolean;
+var Path: String; I: Integer;
+begin
+ Path := ExpandConstant('{app}\node.exe');
+ CleanOldRuntimes;
+ Result := CanReplace(Path);
+ if Result then Exit;
+ for I := 1 to 50 do
+   if RenameFile(Path, Path + '.old-' + IntToStr(I)) then begin
+     Log('Skin Studio: moved locked node.exe aside as .old-' + IntToStr(I));
+     Result := True;
+     Exit;
+   end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+ if CurStep = ssDone then CleanOldRuntimes;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var AppPath: String; Installed, Incoming: Int64;
 begin
@@ -94,7 +131,7 @@ begin
  else if not CanReplace(AppPath) then
    Result := 'Skin Studio.exe kullanımda veya yazılamıyor. Çalışmanızı kaydedip Skin Studio’yu kapatın ve tekrar deneyin.'
  else if NeedsRuntime then begin
-   if not CanReplace(ExpandConstant('{app}\node.exe')) then
+   if not MoveRuntimeAside then
      Result := 'node.exe güncellenemiyor. Skin Studio MCP bağlantısını kullanan ajanları kapatıp tekrar deneyin.';
  end else Log('Skin Studio: identical node.exe, keeping installed runtime.');
  if Result <> '' then Log(Result);
