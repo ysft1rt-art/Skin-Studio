@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    ChevronDown,
     Download,
     Eye,
     EyeOff,
@@ -34,6 +33,9 @@
   import type { UpdateStatus } from "./maintenance.ts";
   import Agents from "./Agents.svelte";
   import MineSkin from "./MineSkin.svelte";
+  import Select from "./Select.svelte";
+  import ConfirmHost from "./ConfirmHost.svelte";
+  import Tooltip from "./Tooltip.svelte";
   import { themes, isThemeId, isDarkTheme, type ThemeId } from "./themes.ts";
   import { baseSheet, type Sheet } from "./design.ts";
   import {
@@ -604,16 +606,16 @@
     </button>
   {/if}
   <div class="divider"></div>
-  <label class="project"
-    ><span class="project-name">{m?.name ?? "Proje yok"}</span>
-    <ChevronDown size={14} /><select
-      aria-label="Proje seç"
-      value={m?.id}
-      on:change={(e) => load(Number(e.currentTarget.value), true)}
-      >{#each projects as s}<option value={s.id}>{s.name} · #{s.id}</option
-        >{/each}</select
-    ></label
-  >
+  <Select
+    variant="pill"
+    label="Proje seç"
+    value={m?.id ?? 0}
+    options={projects.length
+      ? projects.map((s) => ({ value: s.id, label: s.name + " · #" + s.id }))
+      : [{ value: 0, label: "Proje yok" }]}
+    disabled={!projects.length}
+    change={(id) => load(id, true)}
+  />
   <div class="spacer"></div>
   {#if !mini}
     <Projects
@@ -776,13 +778,19 @@
       <h2>
         Yüzey
         <div class="face-controls">
-          <select aria-label="Katman" bind:value={layer}>
-            <option value="base">Ana</option>
-            <option value="outer" disabled={hideOuter}>Dış</option>
-          </select>
-          <select aria-label="Yüzey" bind:value={face}>
-            {#each faces as f}<option value={f}>{sides[f]}</option>{/each}
-          </select>
+          <Select
+            label="Katman"
+            bind:value={layer}
+            options={[
+              { value: "base", label: "Ana" },
+              { value: "outer", label: "Dış", disabled: hideOuter },
+            ]}
+          />
+          <Select
+            label="Yüzey"
+            bind:value={face}
+            options={faces.map((f) => ({ value: f, label: sides[f] }))}
+          />
         </div>
       </h2>
       <div class="detail">
@@ -924,6 +932,8 @@
     </div>
   </section>
 </main>
+<ConfirmHost />
+<Tooltip />
 
 <footer>
   <span class:offline class="dot"></span>{offline

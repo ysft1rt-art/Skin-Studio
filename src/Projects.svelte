@@ -15,6 +15,8 @@
   } from "@lucide/svelte";
   import type { Meta } from "./skin.ts";
   import Logo from "./Logo.svelte";
+  import Select from "./Select.svelte";
+  import { ask } from "./confirm.ts";
   import type { UpdateMode, UpdateStatus } from "./maintenance.ts";
   export let active: Meta | undefined;
   export let refresh: (id?: number) => Promise<void>;
@@ -98,16 +100,20 @@
     show(4);
   }
   function manage(item: Meta, action: string, position?: number) {
-    if (
-      action === "delete" &&
-      !confirm(
-        "“" +
-          item.name +
-          "” ve geçmişi silinsin mi? Önce otomatik yedek alınacak.",
-      )
-    )
-      return;
     void run(async () => {
+      if (
+        action === "delete" &&
+        !(await ask({
+          title: "Proje silinsin mi?",
+          message:
+            "“" +
+            item.name +
+            "” ve geçmişi silinecek. Önce otomatik yedek alınacak.",
+          confirm: "Sil",
+          danger: true,
+        }))
+      )
+        return;
       const result = await api("manage", {
         action,
         id: item.id,
@@ -125,13 +131,16 @@
     });
   }
   function restore(file: string) {
-    if (
-      !confirm(
-        "Yedekteki tüm projeler yeni kopyalar olarak eklensin mi? Mevcut projeler korunacak.",
-      )
-    )
-      return;
     void run(async () => {
+      if (
+        !(await ask({
+          title: "Yedek geri yüklensin mi?",
+          message:
+            "Yedekteki tüm projeler yeni kopyalar olarak eklenecek. Mevcut projeler korunacak.",
+          confirm: "Geri yükle",
+        }))
+      )
+        return;
       const result = await api("restore", { file });
       await refresh();
       info = await api("library");
@@ -346,18 +355,19 @@
       {@const dl = update.download}
       {@const rel = update.release}
       <div class="line mode-row">
-        <label for="update-mode">Güncellemeler</label>
-        <select
-          id="update-mode"
-          aria-label="Güncelleme denetimi"
+        <span>Güncellemeler</span>
+        <div class="mode-select"><Select
+          variant="field"
+          label="Güncelleme denetimi"
           value={update.mode}
           disabled={busy}
-          on:change={(e) => setMode(e.currentTarget.value as UpdateMode)}
-        >
-          <option value="manual">Elle denetle</option>
-          <option value="notify">Otomatik denetle</option>
-          <option value="auto">Otomatik denetle ve kur</option>
-        </select>
+          change={(v) => setMode(v)}
+          options={[
+            { value: "manual", label: "Elle denetle" },
+            { value: "notify", label: "Otomatik denetle" },
+            { value: "auto", label: "Otomatik denetle ve kur" },
+          ]}
+        /></div>
       </div>
       <p class="hint">
         {#if update.mode === "manual"}Güncellemeleri yalnızca aşağıdaki düğmeyle
@@ -598,11 +608,10 @@
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--surface);
   }
-  .mode-row select {
-    background: var(--surface-2);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    padding: 7px 10px;
+  .mode-select {
+    flex: 1;
+    max-width: 230px;
+    display: flex;
   }
   .hint {
     margin: 6px 0 12px;

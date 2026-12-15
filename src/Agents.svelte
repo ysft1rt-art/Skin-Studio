@@ -20,6 +20,7 @@
     LoaderCircle,
   } from "@lucide/svelte";
   import type { Agent, Action, status } from "./agents.ts";
+  import Select from "./Select.svelte";
   type Entry = ReturnType<typeof status>;
   let modal: HTMLDialogElement;
   let rows: Entry[] = [],
@@ -290,10 +291,12 @@
       <strong><Terminal size={15} /> Manuel kurulum talimatı</strong>
       <p>İstemciyi seçip talimatı sohbete yapıştır.</p>
       <div class="line">
-        <select aria-label="Bağlanacak ajan" bind:value={selected}
-          >{#each rows as row}<option value={row.agent}>{row.label}</option
-            >{/each}</select
-        >
+        <div class="sel"><Select
+          variant="field"
+          label="Bağlanacak ajan"
+          bind:value={selected}
+          options={rows.map((row) => ({ value: row.agent, label: row.label }))}
+        /></div>
         <button
           class="action copy-btn"
           disabled={!rows.length || working}
@@ -447,10 +450,10 @@
   .delegate p {
     margin: 4px 0 10px;
   }
-  .line select {
+  .sel {
     flex: 1;
-    height: 32px;
     min-width: 0;
+    display: flex;
   }
   .copy-btn {
     background: var(--surface);
@@ -508,7 +511,7 @@
     .line {
       flex-wrap: wrap;
     }
-    .line select {
+    .sel {
       min-width: 118px;
     }
     .help-link {

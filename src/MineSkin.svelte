@@ -9,6 +9,7 @@
     AlertTriangle,
   } from "@lucide/svelte";
   import type { Meta } from "./skin.ts";
+  import Select from "./Select.svelte";
   import type { MineSkinResult, Visibility } from "./mineskin.ts";
 
   export let meta: Meta | undefined;
@@ -152,10 +153,16 @@
 
     <label class="field">
       <span>Görünürlük</span>
-      <select bind:value={visibility} disabled={uploading}>
-        <option value="unlisted">Liste dışı (yalnızca bağlantıyla)</option>
-        <option value="public">Herkese açık</option>
-      </select>
+      <Select
+        variant="field"
+        label="Görünürlük"
+        bind:value={visibility}
+        disabled={uploading}
+        options={[
+          { value: "unlisted", label: "Liste dışı (yalnızca bağlantıyla)" },
+          { value: "public", label: "Herkese açık" },
+        ]}
+      />
     </label>
 
     <div class="submit-row">
@@ -354,8 +361,7 @@
     font-size: 12px;
     color: var(--text-soft);
   }
-  .field input,
-  .field select {
+  .field input {
     width: 100%;
     height: 34px;
     padding: 0 10px;

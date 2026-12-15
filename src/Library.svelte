@@ -6,6 +6,7 @@
     type DesignAction,
   } from "./design.ts";
   import { render } from "./render.ts";
+  import ColorSwatch from "./ColorSwatch.svelte";
   import type { Model } from "./skin.ts";
   export let model: Model;
   export let busy: boolean;
@@ -42,14 +43,13 @@
 </script>
 
 <div class="controls">
-  <label
-    ><input
-      type="color"
-      aria-label="Parça rengi"
-      value={color || library[picked][2]}
-      on:input={(e) => (color = e.currentTarget.value)}
-    />{library[picked][1]}</label
-  >
+  <div class="pick">
+    <ColorSwatch
+      label="Parça rengi"
+      color={color || library[picked][2]}
+      input={(c) => (color = c)}
+    />{library[picked][1]}
+  </div>
   <button disabled={!color} on:click={() => (color = "")}>Sıfırla</button>
 </div>
 <button
@@ -112,7 +112,7 @@
     font-size: 13px;
   }
   .controls,
-  label {
+  .pick {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -126,14 +126,8 @@
     color: var(--muted);
     font-size: 11px;
   }
-  input {
-    width: 30px;
-    height: 30px;
-    padding: 1px;
-    border: 1px solid var(--line);
-    background: white;
-    border-radius: 6px;
-    cursor: pointer;
+  .pick {
+    min-width: 0;
   }
   .action {
     width: 100%;

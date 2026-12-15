@@ -1,5 +1,9 @@
 <script lang="ts">
   import { styles, type Effect } from "./design.ts";
+  import Select from "./Select.svelte";
+  import Slider from "./Slider.svelte";
+  import NumberField from "./NumberField.svelte";
+  import ColorSwatch from "./ColorSwatch.svelte";
   export let style: Effect["style"];
   export let strength: number;
   export let single: boolean;
@@ -23,41 +27,41 @@
     >
   {/each}
 </div>
-<label
-  >Alan<select bind:value={single}
-    ><option value={false}>Tüm parça</option><option value={true}
-      >Seçili yüz</option
-    ></select
-  ></label
->
-<label for="strength">Şiddet <span>{strength}%</span></label>
-<input
-  id="strength"
-  type="range"
-  aria-label="Şiddet"
-  min="1"
-  max="100"
-  bind:value={strength}
-/>
-{#if style === "tint"}<label
-    >Hedef renk<input type="color" bind:value={color} /></label
-  >
+<div class="row">
+  Alan
+  <Select
+    label="Alan"
+    bind:value={single}
+    options={[
+      { value: false, label: "Tüm parça" },
+      { value: true, label: "Seçili yüz" },
+    ]}
+  />
+</div>
+<div class="row">Şiddet <span>{strength}%</span></div>
+<Slider label="Şiddet" min={1} max={100} bind:value={strength} />
+{#if style === "tint"}<div class="row">
+    Hedef renk<ColorSwatch label="Hedef renk" bind:color />
+  </div>
 {:else if ["fabric", "leather", "hair", "denim"].includes(style)}
-  <label
-    >Doku deseni<input
-      type="number"
-      min="0"
-      max="65535"
+  <div class="row">
+    Doku deseni<NumberField
+      label="Doku deseni"
+      min={0}
+      max={65535}
       bind:value={seed}
-    /></label
-  >
-{:else if ["shade", "metal"].includes(style)}<label
-    >Işık yönü<select bind:value={light}
-      ><option value="left">Sol üst</option><option value="right"
-        >Sağ üst</option
-      ></select
-    ></label
-  >{/if}
+    />
+  </div>
+{:else if ["shade", "metal"].includes(style)}<div class="row">
+    Işık yönü<Select
+      label="Işık yönü"
+      bind:value={light}
+      options={[
+        { value: "left", label: "Sol üst" },
+        { value: "right", label: "Sağ üst" },
+      ]}
+    />
+  </div>{/if}
 {#if blocked}<p>
     Seçili alanda değişecek piksel yok. Katmanı, parçayı ve yüzeyi kontrol et.
   </p>{/if}
@@ -93,7 +97,7 @@
   .choices .on {
     border-color: var(--accent);
   }
-  label,
+  .row,
   .actions {
     display: flex;
     align-items: center;
@@ -101,16 +105,6 @@
     gap: 6px;
     margin: 15px 0 5px;
     font-size: 12px;
-  }
-  input {
-    max-width: 100%;
-    accent-color: var(--accent);
-  }
-  input[type="range"] {
-    width: 100%;
-  }
-  input[type="number"] {
-    width: 64px;
   }
   p {
     color: var(--muted);
