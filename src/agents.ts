@@ -38,6 +38,7 @@ export const agentIds = [
   "deepseek",
   "gemini",
   "opencode",
+  "hermes",
 ] as const;
 export type Agent = (typeof agentIds)[number];
 export const actions = ["status", "connect", "test", "remove"] as const;
@@ -60,11 +61,12 @@ const home = profile ? resolve(profile) : homedir();
 const codexHome = (!profile && process.env.CODEX_HOME) || join(home, ".codex");
 const claudeDir = !profile && process.env.CLAUDE_CONFIG_DIR;
 const piDir =
-  (!profile && process.env.PI_CODING_AGENT_DIR) ||
-  join(home, ".pi", "agent");
+  (!profile && process.env.PI_CODING_AGENT_DIR) || join(home, ".pi", "agent");
 const kimiHome =
   (!profile && process.env.KIMI_CODE_HOME) || join(home, ".kimi-code");
 const dshHome = (!profile && process.env.DSH_HOME) || join(home, ".dsh");
+const hermesHome =
+  (!profile && process.env.HERMES_HOME) || join(home, ".hermes");
 const opencodeFile =
   (!profile && process.env.OPENCODE_CONFIG) ||
   join(home, ".config", "opencode", "opencode.json");
@@ -125,12 +127,21 @@ const clients = {
     folder: dirname(opencodeFile),
     bin: "opencode",
   },
+  hermes: {
+    label: "Hermes Agent",
+    file: join(hermesHome, "config.yaml"),
+    folder: hermesHome,
+    bin: "hermes",
+  },
 };
+const textual = (agent: Agent) => agent === "deepseek" || agent === "hermes";
 const sectionOf = (agent: Agent) =>
   agent === "codex"
     ? "mcp_servers"
-    : agent === "opencode"
-      ? "mcp"
+    : agent === "opencode" || agent === "hermes"
+      ? agent === "hermes"
+        ? "mcp_servers"
+        : "mcp"
       : "mcpServers";
 const yamlString = (value: string) => JSON.stringify(value);
 function deepseekBlock() {
@@ -148,13 +159,34 @@ function deepseekBlock() {
   ];
   if (custom) {
     lines.push("        env:");
-    lines.push(
-      "          SKIN_STUDIO_DATA: " + yamlString(portable(data)),
-    );
+    lines.push("          SKIN_STUDIO_DATA: " + yamlString(portable(data)));
   }
   lines.push("# Skin Studio MCP end");
   return lines.join("\n");
 }
+const begin = "# Skin Studio MCP begin";
+const end = "# Skin Studio MCP end";
+// Hermes keeps servers in a top-level mcp_servers map of config.yaml. The record is written as a
+// marked text block so every other line, comment and key stays byte-identical.
+function hermesBlock(indent: string, whole: boolean) {
+  const pad = whole ? "  " : indent;
+  const lines = [
+    pad + "skin-studio:",
+    pad + "  command: " + yamlString(executable),
+    pad + "  args:",
+    pad + "    - " + yamlString(script),
+  ];
+  if (custom)
+    lines.push(
+      pad + "  env:",
+      pad + "    SKIN_STUDIO_DATA: " + yamlString(portable(data)),
+    );
+  return whole
+    ? [begin, "mcp_servers:", ...lines, end].join("\n")
+    : [indent + begin, ...lines, indent + end].join("\n");
+}
+const hermesHeader = /^mcp_servers:([^\r\n]*)$/gm;
+const hermesForeign = /^[ \t]*-?[ \t]*["']?skin-studio["']?[ \t]*:/m;
 const block = [
   "# Skin Studio MCP begin",
   "[mcp_servers.skin-studio]",
@@ -186,7 +218,7 @@ function obj(n: JsonNode | undefined) {
   if (new Set(names).size !== names.length) reject();
 }
 function parse(source: string, agent: Agent) {
-  if (agent === "deepseek") return {};
+  if (textual(agent)) return {};
   if (agent === "codex") {
     const parsed = toml(source);
     const list = parsed.mcp_servers;
@@ -231,7 +263,10 @@ function read(file: string) {
     const raw = readFileSync(file, "utf8");
     if (
       raw.includes("\uFFFD") ||
-      (!raw.trim() && !file.endsWith(".toml") && !file.endsWith(".yml"))
+      (!raw.trim() &&
+        !file.endsWith(".toml") &&
+        !file.endsWith(".yml") &&
+        !file.endsWith(".yaml"))
     )
       reject();
     return raw;
@@ -241,7 +276,34 @@ function read(file: string) {
   }
 }
 function inspect(agent: Agent, raw: string | null) {
-  const source = raw?.replace(/^\uFEFF/, "") ?? (agent === "codex" ? "" : "{}");
+  const source =
+    raw?.replace(/^\uFEFF/, "") ??
+    (agent === "codex" || textual(agent) ? "" : "{}");
+  if (agent === "hermes") {
+    const eol = source.includes("\r\n") ? "\r\n" : "\n";
+    const mark = /^([ \t]*)# Skin Studio MCP begin[ \t]*$/m.exec(source);
+    let state: "missing" | "configured" | "conflict";
+    if (!mark) state = hermesForeign.test(source) ? "conflict" : "missing";
+    else {
+      const tag = hermesBlock(mark[1], mark[1] === "").replaceAll("\n", eol);
+      const rest =
+        source.slice(0, mark.index) + source.slice(mark.index + tag.length);
+      state =
+        source.slice(mark.index, mark.index + tag.length) === tag &&
+        !rest.includes(begin) &&
+        !hermesForeign.test(rest) &&
+        (mark[1] === "" ||
+          /(^|\n)mcp_servers:[^\n]*\n$/.test(source.slice(0, mark.index)))
+          ? "configured"
+          : "conflict";
+    }
+    return {
+      source,
+      config: {} as Record<string, unknown>,
+      section: "",
+      state,
+    } as const;
+  }
   if (agent === "deepseek") {
     const tag = deepseekBlock().replaceAll(
       "\n",
@@ -306,6 +368,48 @@ function edit(agent: Agent, raw: string | null, remove: boolean) {
         source + (source && !source.endsWith("\n") ? eol : "") + tag + eol;
     const after = inspect(agent, output);
     if (after.state !== (remove ? "missing" : "configured")) reject();
+    return (raw?.startsWith("\uFEFF") ? "\uFEFF" : "") + output;
+  }
+  if (agent === "hermes") {
+    if (remove) {
+      const mark = /^([ \t]*)# Skin Studio MCP begin[ \t]*$/m.exec(source)!;
+      const tag = hermesBlock(mark[1], mark[1] === "").replaceAll("\n", eol);
+      const at = mark.index;
+      output =
+        source.slice(0, at) +
+        source.slice(at + tag.length).replace(/^\r?\n/, "");
+    } else {
+      const heads = [...source.matchAll(hermesHeader)];
+      if (
+        heads.length > 1 ||
+        /^mcp_servers[ \t]*:/m.test(source) !== !!heads.length
+      )
+        reject();
+      if (!heads.length)
+        output =
+          source +
+          (source && !source.endsWith("\n") ? eol : "") +
+          hermesBlock("", true).replaceAll("\n", eol) +
+          eol;
+      else {
+        const head = heads[0];
+        const value = head[1].trim();
+        if (value && !value.startsWith("#")) reject();
+        const lineEnd = head.index + head[0].length;
+        const child = /^([ \t]+)[^ \t#\r\n]/m.exec(source.slice(lineEnd));
+        const top = /^[^ \t#\r\n]/m.exec(source.slice(lineEnd));
+        const indent =
+          child && (!top || child.index < top.index) ? child[1] : "  ";
+        if (indent.includes("\t")) reject();
+        const tag = hermesBlock(indent, false).replaceAll("\n", eol);
+        const rest = source.slice(lineEnd);
+        output = rest
+          ? source.slice(0, lineEnd) + eol + tag + rest
+          : source + eol + tag + eol;
+      }
+    }
+    if (inspect(agent, output).state !== (remove ? "missing" : "configured"))
+      reject();
     return (raw?.startsWith("\uFEFF") ? "\uFEFF" : "") + output;
   }
   if (agent === "codex") {

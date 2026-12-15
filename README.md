@@ -16,7 +16,7 @@ Minecraft için 64×64 Classic ve Slim skinler tasarla, modeli 3B olarak incele 
 
 ## Bir ajanla tasarla
 
-**Ajanlar** menüsünde Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI veya OpenCode için **Bağla** ve ardından **Test et** düğmesine bas. Ajanı yeniden başlatıp yeni bir sohbette şu örneği dene.
+**Ajanlar** menüsünde Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI, OpenCode veya Hermes Agent için **Bağla** ve ardından **Test et** düğmesine bas. Ajanı yeniden başlatıp yeni bir sohbette şu örneği dene.
 
 > Skin Studio’da “Yıldız” adında yeni bir Classic proje oluştur. Mor bir ceket tasarla ve ceketin arkasına küçük, beyaz bir yıldız ekle. Ön ve arka görünüşü göster.
 

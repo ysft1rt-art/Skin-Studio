@@ -48,7 +48,7 @@ Name: "{group}\Skin Studio"; Filename: "{app}\Skin Studio.exe"; Check: not Porta
 Name: "{userdesktop}\Skin Studio"; Filename: "{app}\Skin Studio.exe"; Tasks: desktopicon; Check: not PortableMode
 
 [UninstallRun]
-Filename: "{app}\node.exe"; Parameters: """{app}\src\connect.mjs"" remove codex claude antigravity cursor pi kimi deepseek gemini opencode"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "SkinStudioMCP"
+Filename: "{app}\node.exe"; Parameters: """{app}\src\connect.mjs"" remove codex claude antigravity cursor pi kimi deepseek gemini opencode hermes"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "SkinStudioMCP"
 
 [Run]
 Filename: "{app}\Skin Studio.exe"; Description: "Skin Studio"; Flags: nowait postinstall skipifsilent

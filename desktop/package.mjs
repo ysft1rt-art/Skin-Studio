@@ -104,7 +104,7 @@ writeFileSync(
 );
 writeFileSync(
   join(dest, "KULLANIM.md"),
-  "# Skin Studio\n\nWindows x64 ve Microsoft Edge WebView2 Runtime gerekir. Başlat menüsünden Skin Studio uygulamasını aç. Projeler kullanıcı profilindeki AppData/Local/Skin Studio/studio-data klasöründe saklanır. Proje yönetimi ekranından yedek alabilir ve geri yükleyebilirsin.\n\nİlk açılışta veya Ajanlar düğmesiyle Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI veya OpenCode bağla. İstersen talimatı kopyalayıp ajana gönder. Adımlar CONNECT.md içinde. MCP sunucusu src/mcp.mjs, tasarım rehberi DESIGN.md dosyasındadır.\n",
+  "# Skin Studio\n\nWindows x64 ve Microsoft Edge WebView2 Runtime gerekir. Başlat menüsünden Skin Studio uygulamasını aç. Projeler kullanıcı profilindeki AppData/Local/Skin Studio/studio-data klasöründe saklanır. Proje yönetimi ekranından yedek alabilir ve geri yükleyebilirsin.\n\nİlk açılışta veya Ajanlar düğmesiyle Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI, OpenCode veya Hermes Agent bağla. İstersen talimatı kopyalayıp ajana gönder. Adımlar CONNECT.md içinde. MCP sunucusu src/mcp.mjs, tasarım rehberi DESIGN.md dosyasındadır.\n",
 );
 run(process.env.ISCC || "C:/Program Files (x86)/Inno Setup 6/ISCC.exe", [
   "/Q",

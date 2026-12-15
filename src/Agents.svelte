@@ -8,6 +8,7 @@
   import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg?inline";
   import gemini from "@lobehub/icons-static-svg/icons/gemini-color.svg?inline";
   import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?inline";
+  import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg?inline";
   import cursor from "@lobehub/icons-static-svg/icons/cursor.svg?inline";
   import {
     Plug,
@@ -34,7 +35,7 @@
     version = "",
     script = "";
   let docs: Agent | undefined;
-  const marks = { codex, claude, antigravity, cursor, pi, kimi, deepseek, gemini, opencode };
+  const marks = { codex, claude, antigravity, cursor, pi, kimi, deepseek, gemini, opencode, hermes };
   let welcome = false;
   $: connected = rows.some((row) => row.state === "configured");
 
@@ -81,6 +82,8 @@
       "DeepSeek Harness'ı kur. dsh --profile web --dump-config çıktısında mcp-skin-studio kaydını kontrol et.",
     gemini: "Gemini CLI'ı kurup aç. /mcp ile sunucuları kontrol et.",
     opencode: "OpenCode'u aç. Ayarlardaki MCP bölümünden sunucuyu kontrol et.",
+    hermes:
+      "Hermes Agent'ı kurup çalıştır. hermes mcp list ile sunucuyu kontrol et.",
   };
   const urls = {
     codex: "https://developers.openai.com/codex/",
@@ -92,6 +95,7 @@
     deepseek: "https://github.com/deepseek-ai/deepseek-harness",
     gemini: "https://github.com/google-gemini/gemini-cli",
     opencode: "https://opencode.ai/docs/mcp-servers/",
+    hermes: "https://hermes-agent.nousresearch.com/docs/",
   };
   async function api(request: object) {
     const r = await fetch("/api", {

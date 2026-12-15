@@ -12,7 +12,7 @@ Taşınabilir sürümde veya kayıt defterine erişim yoksa Ajanlar → Talimat�
 
 ## Yerel ajan için kurulum
 
-Yalnızca kullanıcının seçtiği istemciyi yapılandır. Adlar codex, claude, antigravity, cursor, pi, kimi, deepseek, gemini ve opencode. Aşağıdaki PowerShell örneği Antigravity içindir. Önce dizini doğrula. Kullanıcının onaylamadığı izin veya güven ayarlarını değiştirme.
+Yalnızca kullanıcının seçtiği istemciyi yapılandır. Adlar codex, claude, antigravity, cursor, pi, kimi, deepseek, gemini, opencode ve hermes. Aşağıdaki PowerShell örneği Antigravity içindir. Önce dizini doğrula. Kullanıcının onaylamadığı izin veya güven ayarlarını değiştirme.
 
 ```powershell
 $dir = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Skin Studio' -Name InstallDir
@@ -25,7 +25,7 @@ $helper = Join-Path $dir 'src\connect.mjs'
 
 Komut JSON satırı ve işlem çıkış kodu döndürür. Başarılı bağlantı için ok=true ve state=configured beklenir. Hata halinde diğer ayarları değiştirme. Aynı komutu tekrar çalıştırmak kayıt çoğaltmaz. Bağlantıyı kaldırmak için kullanıcı isteğiyle remove çalıştır. Kurulum klasöründe node.exe setup-mcp.mjs connect codex da aynı işlemi yapar. Kaynak projede node src/connect.ts kullan.
 
-Stüdyo, istemcinin açıldığını ya da yetki verdiğini uzaktan tespit etmez. Bağlantıdan sonra yeni oturum başlat veya istemcinin MCP listesini yenile. Codex, Cursor ve OpenCode MCP ayarlarında; Claude Code, Kimi Code, Gemini CLI ve Pi komut satırında /mcp ile; DeepSeek Harness için `dsh --profile web --dump-config` çıktısıyla kaydı doğrula. Yerleşik araç görünüyorsa list_projects çağır. Tasarım için get_design_guide kullan. Özel istemciler için Ajanlar ekranındaki JSON'u mevcut mcpServers nesnesine birleştir.
+Stüdyo, istemcinin açıldığını ya da yetki verdiğini uzaktan tespit etmez. Bağlantıdan sonra yeni oturum başlat veya istemcinin MCP listesini yenile. Codex, Cursor ve OpenCode MCP ayarlarında; Claude Code, Kimi Code, Gemini CLI ve Pi komut satırında /mcp ile; Hermes Agent için `hermes mcp list`; DeepSeek Harness için `dsh --profile web --dump-config` çıktısıyla kaydı doğrula. Yerleşik araç görünüyorsa list_projects çağır. Tasarım için get_design_guide kullan. Özel istemciler için Ajanlar ekranındaki JSON'u mevcut mcpServers nesnesine birleştir.
 
 ## Kullanıcı ayarları
 
@@ -38,5 +38,6 @@ Stüdyo, istemcinin açıldığını ya da yetki verdiğini uzaktan tespit etmez
 - DeepSeek Harness için ~/.dsh/cordis.patch.yml (DSH_HOME)
 - Gemini CLI için ~/.gemini/settings.json
 - OpenCode için ~/.config/opencode/opencode.json (OPENCODE_CONFIG)
+- Hermes Agent için ~/.hermes/config.yaml (HERMES_HOME)
 
 Yardımcı yalnızca kendi skin-studio kaydını yazar. Bağlantı kaldırıldığında boş yapılandırma dosyası kalabilir. Projeler varsayılan olarak tüm bağlantılar için `%USERPROFILE%\AppData\Local\Skin Studio\studio-data` içinde saklanır. Kullanıcı kaydıyla aynı adlı proje yapılandırması da varsa `list_projects` çıktısındaki imports klasörünü doğrula. Özel `SKIN_STUDIO_DATA` yolu testler içindir. Güncellemeden sonra yeni süreçler aynı kurulum yolundaki MCP sürümünü kullanır. Açık ajan oturumlarını yenile. İstemciye göre bu araçlar yerel tasarımları okuyabilir ve değiştirebilir. Yalnızca güvendiğin ajanları bağla.

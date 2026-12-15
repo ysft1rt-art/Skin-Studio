@@ -31,11 +31,20 @@ const paths = {
   deepseek: ".dsh/cordis.patch.yml",
   gemini: ".gemini/settings.json",
   opencode: ".config/opencode/opencode.json",
+  hermes: ".hermes/config.yaml",
 };
 const yamlSeed =
   "# DSH home-level MCP overrides.\n- insert:\n    - id: other\n      name: other-plugin\n";
+const hermesSeed =
+  "# Hermes config\nmodel: demo\nmcp_servers:\n    other:\n        command: other.exe\ndisplay:\n  skin: dark\n";
 const opencodeOther = {
-  mcp: { existing: { type: "local", command: ["other.exe", "--test"], enabled: true } },
+  mcp: {
+    existing: {
+      type: "local",
+      command: ["other.exe", "--test"],
+      enabled: true,
+    },
+  },
   nested: { theme: "dark", user: "PRIVATE_TEST_VALUE" },
 };
 const foreign = { command: "other.exe", args: ["--test"] };
@@ -54,6 +63,7 @@ const seed = {
   deepseek: yamlSeed,
   gemini: "\uFEFF// Header\n" + JSON.stringify(other),
   opencode: JSON.stringify(opencodeOther),
+  hermes: hermesSeed,
 };
 for (const agent of agentIds) {
   const file = join(dir, paths[agent]);
@@ -77,7 +87,23 @@ for (const agent of agentIds) {
             JSON.stringify(process.env.SKIN_STUDIO_DATA!.replaceAll("\\", "/")),
           ),
         );
-        assert.ok(first.includes(JSON.stringify(process.cwd().replaceAll("\\", "/") + "/src/mcp.ts")));
+        assert.ok(
+          first.includes(
+            JSON.stringify(process.cwd().replaceAll("\\", "/") + "/src/mcp.ts"),
+          ),
+        );
+      } else if (agent === "hermes") {
+        assert.ok(
+          first.startsWith(
+            "# Hermes config\nmodel: demo\nmcp_servers:\n    # Skin Studio MCP begin\n    skin-studio:",
+          ),
+        );
+        assert.ok(
+          first.endsWith(
+            "    other:\n        command: other.exe\ndisplay:\n  skin: dark\n",
+          ),
+        );
+        assert.match(first, /SKIN_STUDIO_DATA/);
       } else if (agent === "opencode") {
         const doc = readJson(first.replace(/^\uFEFF/, ""));
         assert.deepEqual(doc.mcp.existing, opencodeOther.mcp.existing);
@@ -110,6 +136,7 @@ for (const agent of agentIds) {
       const final = readFileSync(file, "utf8");
       if (agent === "codex") assert.equal(final, seed.codex);
       else if (agent === "deepseek") assert.equal(final, yamlSeed);
+      else if (agent === "hermes") assert.equal(final, hermesSeed);
       else if (agent === "opencode")
         assert.deepEqual(readJson(final.replace(/^\uFEFF/, "")), opencodeOther);
       else assert.deepEqual(readJson(final.replace(/^\uFEFF/, "")), other);
@@ -123,19 +150,24 @@ for (const agent of agentIds) {
     async () => {
       const section = agent === "opencode" ? "mcp" : "mcpServers";
       const invalidList =
-        agent === "deepseek"
+        agent === "hermes"
           ? [
-              "# PRIVATE_TEST_VALUE\n- insert:\n    - id: mcp-skin-studio\n      name: other\n      config:\n        serverName: skin-studio\n",
+              "mcp_servers:\n  skin-studio:\n    command: other\n# PRIVATE_TEST_VALUE\n",
+              "# Skin Studio MCP begin\nmcp_servers:\n  skin-studio:\n    command: other\n# Skin Studio MCP end\n# PRIVATE_TEST_VALUE\n",
             ]
-          : [
-              agent === "codex"
-                ? '[mcp_servers.skin-studio]\ncommand="other"'
-                : `{"${section}":{"skin-studio":{"command":"other"}}}`,
-              "{broken-PRIVATE_TEST_VALUE",
-              agent === "codex"
-                ? "[a]\n[a]"
-                : `{"${section}":{},"${section}":{}}`,
-            ];
+          : agent === "deepseek"
+            ? [
+                "# PRIVATE_TEST_VALUE\n- insert:\n    - id: mcp-skin-studio\n      name: other\n      config:\n        serverName: skin-studio\n",
+              ]
+            : [
+                agent === "codex"
+                  ? '[mcp_servers.skin-studio]\ncommand="other"'
+                  : `{"${section}":{"skin-studio":{"command":"other"}}}`,
+                "{broken-PRIVATE_TEST_VALUE",
+                agent === "codex"
+                  ? "[a]\n[a]"
+                  : `{"${section}":{},"${section}":{}}`,
+              ];
       for (const invalid of invalidList) {
         writeFileSync(file, invalid);
         for (const action of ["test", "remove", "connect"] as const) {
@@ -148,3 +180,12 @@ for (const agent of agentIds) {
     },
   );
 }
+
+test("hermes refuses flow-style mcp_servers without touching the file", async () => {
+  const file = join(dir, paths.hermes);
+  const flow = "mcp_servers: {}\n# PRIVATE_TEST_VALUE\n";
+  writeFileSync(file, flow);
+  const result = await manage("hermes", "connect");
+  assert.equal(result.ok, false);
+  assert.equal(readFileSync(file, "utf8"), flow);
+});
