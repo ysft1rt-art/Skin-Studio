@@ -11,6 +11,9 @@ const tmp = () => mkdtempSync(join(tmpdir(), "skin-release-"));
 const data = tmp();
 process.env.SKIN_STUDIO_DATA = data;
 const { release } = await import("../src/maintenance.ts");
+const { themes, isThemeId, isThemeSetting, resolveTheme } = await import(
+  "../src/themes.ts"
+);
 const db = await import("../src/store.ts");
 const { migrate, daily } = await import("../src/database.ts");
 test("failed composition leaves no orphan", () => {
@@ -139,4 +142,34 @@ test("rejected delete does not create stray backup and decode upgrades 64x32 leg
   assert.deepEqual([...upgraded.subarray(srcIdx, srcIdx + 4)], [180, 90, 40, 255]);
   const dstIdx = (52 * 64 + 39) * 4;
   assert.deepEqual([...upgraded.subarray(dstIdx, dstIdx + 4)], [180, 90, 40, 255]);
+});
+test("theme presets, system resolution, and agent activity TTL work", () => {
+  assert.ok(themes.length >= 14);
+  assert.equal(isThemeSetting("system"), true);
+  assert.equal(isThemeSetting("nord"), true);
+  assert.equal(isThemeId("obsidian"), true);
+  assert.equal(isThemeSetting("invalid-theme"), false);
+  assert.equal(resolveTheme("system", true), "dark");
+  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(resolveTheme("crimson", false), "crimson");
+
+  const now = Date.now();
+  db.setAgentActivity({
+    agent: "Codex",
+    tool: "compose_skin",
+    state: "working",
+    ts: now,
+  });
+  assert.equal(db.getAgentActivity(now + 1000)?.agent, "Codex");
+  assert.equal(db.getAgentActivity(now + 1000)?.state, "working");
+  assert.equal(db.getAgentActivity(now + 120_000), null);
+
+  db.setAgentActivity({
+    agent: "Antigravity",
+    tool: "apply_operations",
+    state: "done",
+    ts: now,
+  });
+  assert.equal(db.getAgentActivity(now + 1000)?.agent, "Antigravity");
+  assert.equal(db.getAgentActivity(now + 20_000), null);
 });

@@ -10,7 +10,7 @@ import {
   updateMode,
   updateStatus,
 } from "./maintenance.ts";
-import { isThemeId } from "./themes.ts";
+import { isThemeId, isThemeSetting } from "./themes.ts";
 import { name } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
 import { actions, agentIds, manage, overview } from "./agents.ts";
@@ -25,6 +25,7 @@ const port = Number(process.env.SKIN_PORT ?? 37164);
 let host: string, origin: string;
 const sseClients = new Set<ServerResponse>();
 let lastFingerprint = "";
+let lastActivityJson = "";
 function writeEvents(payload: string) {
   for (const client of sseClients) {
     try {
@@ -86,7 +87,7 @@ const commands = z.discriminatedUnion("cmd", [
     .object({
       cmd: z.literal("settings"),
       agentsSeen: z.literal(true).optional(),
-      theme: z.string().refine(isThemeId).optional(),
+      theme: z.string().refine(isThemeSetting).optional(),
       active: id.optional(),
     })
     .strict(),
@@ -208,6 +209,7 @@ async function run(c: z.infer<typeof commands>) {
 }
 if (!db.list(true).length) db.create("Mor Gece", "classic", undefined, true);
 lastFingerprint = db.fingerprint();
+lastActivityJson = JSON.stringify(db.getAgentActivity());
 const watcher = setInterval(() => {
   if (!sseClients.size) return;
   try {
@@ -215,6 +217,12 @@ const watcher = setInterval(() => {
     if (fp !== lastFingerprint) {
       lastFingerprint = fp;
       broadcast("agent");
+    }
+    const activity = db.getAgentActivity();
+    const actJson = JSON.stringify(activity);
+    if (actJson !== lastActivityJson) {
+      lastActivityJson = actJson;
+      writeEvents(`event: activity\ndata: ${actJson}\n\n`);
     }
   } catch {
     // ignore transient sqlite lock
@@ -253,6 +261,10 @@ const server = createServer(async (req, res) => {
     res.write(
       `data: ${JSON.stringify({ source: "init", projects: db.list(), ts: Date.now() })}\n\n`,
     );
+    const currentActivity = db.getAgentActivity();
+    if (currentActivity) {
+      res.write(`event: activity\ndata: ${JSON.stringify(currentActivity)}\n\n`);
+    }
     sseClients.add(res);
     req.on("close", () => sseClients.delete(res));
     return;
@@ -354,6 +366,12 @@ const server = createServer(async (req, res) => {
     if (file === "index.html") {
       const welcome =
         process.env.SKIN_DESKTOP === "1" && !db.setting("agentsSeen");
+      const themeAttrs =
+        theme === "system"
+          ? ' data-theme-pref="system"'
+          : isThemeId(theme)
+            ? ` data-theme="${theme}" data-theme-pref="${theme}"`
+            : "";
       res.setHeader("Cache-Control", "no-store");
       data = Buffer.from(
         data
@@ -361,7 +379,7 @@ const server = createServer(async (req, res) => {
           .replace(
             '<html lang="tr"',
             '<html lang="tr"' +
-              (isThemeId(theme) ? ' data-theme="' + theme + '"' : "") +
+              themeAttrs +
               (welcome ? " data-agent-welcome" : ""),
           ),
       );

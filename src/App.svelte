@@ -31,6 +31,9 @@
     PinOff,
     PictureInPicture2,
     Palette,
+    Sun,
+    Moon,
+    Monitor,
   } from "@lucide/svelte";
   import Sheets from "./Sheets.svelte";
   import Logo from "./Logo.svelte";
@@ -41,7 +44,17 @@
   import Select from "./Select.svelte";
   import ConfirmHost from "./ConfirmHost.svelte";
   import Tooltip from "./Tooltip.svelte";
-  import { themes, isThemeId, isDarkTheme, type ThemeId } from "./themes.ts";
+  import {
+    lightThemes,
+    darkThemes,
+    isDarkTheme,
+    getSystemDark,
+    resolveTheme,
+    resolveInitialThemeSetting,
+    type ThemeId,
+    type ThemeSetting,
+  } from "./themes.ts";
+  import type { AgentActivity } from "./store.ts";
   import { Stroke } from "./stroke.ts";
   import { offset, hex } from "./skin.ts";
   import { composite, baseSheet, type Sheet } from "./design.ts";
@@ -98,17 +111,72 @@
     pinnedBeforeMini = pinned,
     mini = false,
     maximized = false;
-  let theme: ThemeId =
-    typeof document !== "undefined" &&
-    isThemeId(document.documentElement.dataset.theme)
-      ? document.documentElement.dataset.theme
+  let themeSetting: ThemeSetting = resolveInitialThemeSetting();
+  let systemDark = getSystemDark();
+  let lastLightTheme: ThemeId =
+    themeSetting !== "system" && !isDarkTheme(themeSetting)
+      ? themeSetting
       : "light";
+  let lastDarkTheme: ThemeId =
+    themeSetting !== "system" && isDarkTheme(themeSetting)
+      ? themeSetting
+      : "dark";
   let themeMenuOpen = false;
   let themeWrap: HTMLDivElement | undefined;
   let update: UpdateStatus | undefined;
   let resultShown = false;
   let noticedVersion = "";
   let readyNotified = "";
+  let agentActivity: AgentActivity | null = null;
+  let activityTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastAnnouncedAgent = "";
+  let lastAnnouncedAt = 0;
+
+  const toolActions: Record<string, string> = {
+    create_skin: "skin oluşturuyor",
+    compose_skin: "skin tasarlıyor",
+    apply_operations: "piksel düzenliyor",
+    design_layer: "katman düzenliyor",
+    import_skin: "skin içe aktarıyor",
+    import_username: "oyuncu skini alıyor",
+    analyze_reference: "referans inceliyor",
+    render_skin: "önizleme alıyor",
+    export_skin: "PNG dışa aktarıyor",
+    set_locks: "kilitleri güncelliyor",
+    history: "geçmişi güncelliyor",
+  };
+  function toolLabel(tool: string) {
+    return toolActions[tool] ?? "skin üzerinde çalışıyor";
+  }
+  function handleAgentActivity(act: AgentActivity | null) {
+    clearTimeout(activityTimer);
+    if (!act) {
+      agentActivity = null;
+      return;
+    }
+    agentActivity = act;
+    const isFreshSession =
+      act.agent !== lastAnnouncedAgent || act.ts - lastAnnouncedAt > 15000;
+    if (act.state === "working") {
+      if (isFreshSession) {
+        lastAnnouncedAgent = act.agent;
+        lastAnnouncedAt = act.ts;
+        tell(`${act.agent} çalışmaya başladı`);
+      }
+      activityTimer = setTimeout(() => {
+        if (agentActivity?.ts === act.ts) agentActivity = null;
+      }, 60000);
+    } else {
+      if (isFreshSession) {
+        lastAnnouncedAgent = act.agent;
+        lastAnnouncedAt = act.ts;
+        tell(`${act.agent} çalışmaya başladı`);
+      }
+      activityTimer = setTimeout(() => {
+        if (agentActivity?.ts === act.ts) agentActivity = null;
+      }, 4000);
+    }
+  }
 
   const hasDesktopIpc =
     typeof window !== "undefined" &&
@@ -198,7 +266,12 @@
     }
   }
 
+  $: theme = resolveTheme(themeSetting, systemDark);
   $: dark = isDarkTheme(theme);
+  $: if (typeof document !== "undefined") {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.themePref = themeSetting;
+  }
   $: displayPixels = comparing && prevPixels ? prevPixels : (draft ?? p);
   $: r = rect(m?.model ?? "classic", { part, face, layer });
   $: report = inspect(m?.model ?? "classic", p);
@@ -230,11 +303,36 @@
     ).ipc?.postMessage?.(cmd);
   }
 
-  function setTheme(next: ThemeId) {
-    theme = next;
-    document.documentElement.dataset.theme = next;
+  function setTheme(next: ThemeSetting, closeMenu = true) {
+    themeSetting = next;
+    if (next !== "system") {
+      if (isDarkTheme(next)) lastDarkTheme = next;
+      else lastLightTheme = next;
+    }
     saveSetting({ theme: next });
-    themeMenuOpen = false;
+    if (closeMenu) themeMenuOpen = false;
+  }
+
+  function setAppearanceMode(mode: "system" | "light" | "dark") {
+    if (mode === "system") {
+      setTheme("system", false);
+      return;
+    }
+    if (mode === "light") {
+      setTheme(
+        themeSetting !== "system" && !isDarkTheme(themeSetting)
+          ? themeSetting
+          : lastLightTheme,
+        false,
+      );
+      return;
+    }
+    setTheme(
+      themeSetting !== "system" && isDarkTheme(themeSetting)
+        ? themeSetting
+        : lastDarkTheme,
+      false,
+    );
   }
 
   function handleWindowClick(e: MouseEvent) {
@@ -719,10 +817,26 @@
         // ignore malformed event
       }
     });
+    es.addEventListener("activity", (ev) => {
+      try {
+        handleAgentActivity(
+          JSON.parse((ev as MessageEvent<string>).data) as AgentActivity | null,
+        );
+      } catch {
+        // ignore malformed event
+      }
+    });
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onSchemeChange = (ev: MediaQueryListEvent) => {
+      systemDark = ev.matches;
+    };
+    mq?.addEventListener?.("change", onSchemeChange);
     void refreshUpdate();
     return () => {
       es.close();
       stopWalk();
+      clearTimeout(activityTimer);
+      mq?.removeEventListener?.("change", onSchemeChange);
       delete win.__setMaximized;
       delete win.__onDownloadDone;
     };
@@ -803,22 +917,76 @@
     >
     {#if themeMenuOpen}
       <div class="theme-menu" role="menu" aria-label="Renk temaları">
-        {#each themes as t}
+        <div class="theme-modes" role="group" aria-label="Görünüm modu">
           <button
-            role="menuitemradio"
-            aria-checked={theme === t.id}
-            class="theme-opt"
-            class:active={theme === t.id}
-            on:click={() => setTheme(t.id)}
+            type="button"
+            class="theme-mode-btn"
+            class:active={themeSetting === "system"}
+            aria-pressed={themeSetting === "system"}
+            title="Sistem temasını takip et"
+            on:click={() => setAppearanceMode("system")}
           >
-            <span
-              class="theme-dot"
-              style:background={`linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%)`}
-            ></span>
-            <span class="theme-name">{t.label}</span>
-            {#if theme === t.id}<Check size={13} />{/if}
+            <Monitor size={13} /><span>Sistem</span>
           </button>
-        {/each}
+          <button
+            type="button"
+            class="theme-mode-btn"
+            class:active={themeSetting !== "system" && !dark}
+            aria-pressed={themeSetting !== "system" && !dark}
+            title="Aydınlık mod"
+            on:click={() => setAppearanceMode("light")}
+          >
+            <Sun size={13} /><span>Aydınlık</span>
+          </button>
+          <button
+            type="button"
+            class="theme-mode-btn"
+            class:active={themeSetting !== "system" && dark}
+            aria-pressed={themeSetting !== "system" && dark}
+            title="Karanlık mod"
+            on:click={() => setAppearanceMode("dark")}
+          >
+            <Moon size={13} /><span>Karanlık</span>
+          </button>
+        </div>
+        <div class="theme-section">Aydınlık temalar</div>
+        <div class="theme-grid">
+          {#each lightThemes as t}
+            <button
+              role="menuitemradio"
+              aria-checked={themeSetting === t.id}
+              class="theme-opt"
+              class:active={themeSetting === t.id}
+              on:click={() => setTheme(t.id)}
+            >
+              <span
+                class="theme-dot"
+                style:background={`linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%)`}
+              ></span>
+              <span class="theme-name">{t.label}</span>
+              {#if themeSetting === t.id}<Check size={12} />{/if}
+            </button>
+          {/each}
+        </div>
+        <div class="theme-section">Karanlık temalar</div>
+        <div class="theme-grid">
+          {#each darkThemes as t}
+            <button
+              role="menuitemradio"
+              aria-checked={themeSetting === t.id}
+              class="theme-opt"
+              class:active={themeSetting === t.id}
+              on:click={() => setTheme(t.id)}
+            >
+              <span
+                class="theme-dot"
+                style:background={`linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%)`}
+              ></span>
+              <span class="theme-name">{t.label}</span>
+              {#if themeSetting === t.id}<Check size={12} />{/if}
+            </button>
+          {/each}
+        </div>
       </div>
     {/if}
   </div>
@@ -983,6 +1151,22 @@
     <div class="pattern"></div>
     {#if comparing}
       <div class="compare-badge">Önceki sürüm gösteriliyor</div>
+    {/if}
+    {#if agentActivity}
+      <div
+        class="agent-activity"
+        class:done={agentActivity.state === "done"}
+        class:with-compare={comparing}
+        role="status"
+      >
+        <span class="pulse"></span>
+        <span>
+          {agentActivity.state === "working"
+            ? `${agentActivity.agent} çalışmaya başladı`
+            : `${agentActivity.agent} tamamladı`}
+        </span>
+        <span class="activity-detail">· {toolLabel(agentActivity.tool)}</span>
+      </div>
     {/if}
     {#if !flat && !(hidden.includes("leftLeg") && hidden.includes("rightLeg")) && zoom === 1 && pitch < 0.45 && pitch > -0.45 && !panX && !panY}
       <div

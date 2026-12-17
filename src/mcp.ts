@@ -69,6 +69,46 @@ const image = (png: Buffer) => ({
   mimeType: "image/png",
 });
 
+function resolveAgentLabel(clientName?: string): string | null {
+  const raw = (clientName ?? "").trim();
+  if (!raw) return "Ajan";
+  if (/^skin-studio-check$/i.test(raw)) return null;
+  if (/codex/i.test(raw)) return "Codex";
+  if (/antigravity|\bagy\b/i.test(raw)) return "Antigravity";
+  if (/claude/i.test(raw)) return "Claude Code";
+  if (/cursor/i.test(raw)) return "Cursor";
+  if (/gemini/i.test(raw)) return "Gemini CLI";
+  if (/opencode/i.test(raw)) return "OpenCode";
+  if (/kimi/i.test(raw)) return "Kimi Code";
+  if (/deepseek|\bdsh\b/i.test(raw)) return "DeepSeek Harness";
+  if (/hermes/i.test(raw)) return "Hermes Agent";
+  if (/^pi(\b|-|_)|pi-coding/i.test(raw)) return "Pi";
+  if (/skin-studio-cli/i.test(raw)) return "Skin Studio CLI";
+  return raw.slice(0, 32);
+}
+
+async function withActivity<T>(
+  tool: string,
+  fn: () => Promise<T> | T,
+): Promise<T> {
+  const agent = resolveAgentLabel(server.server.getClientVersion()?.name);
+  if (!agent) return await fn();
+  try {
+    db.setAgentActivity({ agent, tool, state: "working", ts: Date.now() });
+  } catch {
+    // Activity broadcast is best-effort and must never break MCP tools.
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      db.setAgentActivity({ agent, tool, state: "done", ts: Date.now() });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 server.registerTool(
   "list_projects",
   {
@@ -93,27 +133,28 @@ server.registerTool(
       background: backdrop.optional(),
     },
   },
-  async (a) => {
-    const basePixels =
-      a.template === "human"
-        ? humanPixels(a.model, a.human ?? { skinTone: "#e0ac8c" })
-        : preset(a.model, a.template === "blank");
-    const meta = db.create(a.name, a.model, basePixels);
-    if (!a.render) return result(meta);
-    const sheet = renderContactSheet(
-      a.model,
-      basePixels,
-      contactPresetTiles(a.preset ?? "overview"),
-      false,
-      a.background ?? "neutral",
-    );
-    return {
-      content: [
-        text({ ...meta, ...inspect(a.model, basePixels) }),
-        image(db.encode(sheet.data, sheet.width, sheet.height)),
-      ],
-    };
-  },
+  async (a) =>
+    withActivity("create_skin", async () => {
+      const basePixels =
+        a.template === "human"
+          ? humanPixels(a.model, a.human ?? { skinTone: "#e0ac8c" })
+          : preset(a.model, a.template === "blank");
+      const meta = db.create(a.name, a.model, basePixels);
+      if (!a.render) return result(meta);
+      const sheet = renderContactSheet(
+        a.model,
+        basePixels,
+        contactPresetTiles(a.preset ?? "overview"),
+        false,
+        a.background ?? "neutral",
+      );
+      return {
+        content: [
+          text({ ...meta, ...inspect(a.model, basePixels) }),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -123,7 +164,10 @@ server.registerTool(
       "Import a 64×64 PNG from any absolute path on disk or by filename from the imports directory returned by list_projects. Creates a new project.",
     inputSchema: { name, model, file: z.string().min(1).max(1024) },
   },
-  async (a) => result(db.create(a.name, a.model, db.loadImport(a.file))),
+  async (a) =>
+    withActivity("import_skin", () =>
+      result(db.create(a.name, a.model, db.loadImport(a.file))),
+    ),
 );
 
 server.registerTool(
@@ -136,17 +180,22 @@ server.registerTool(
       name: name.optional(),
     },
   },
-  async (a) => {
-    const fetched = await db.fetchMinecraftSkin(a.username);
-    const meta = db.create(a.name ?? fetched.name, fetched.model, fetched.pixels);
-    const sheet = renderContactSheet(fetched.model, fetched.pixels);
-    return {
-      content: [
-        text({ ...meta, ...inspect(fetched.model, fetched.pixels) }),
-        image(db.encode(sheet.data, sheet.width, sheet.height)),
-      ],
-    };
-  },
+  async (a) =>
+    withActivity("import_username", async () => {
+      const fetched = await db.fetchMinecraftSkin(a.username);
+      const meta = db.create(
+        a.name ?? fetched.name,
+        fetched.model,
+        fetched.pixels,
+      );
+      const sheet = renderContactSheet(fetched.model, fetched.pixels);
+      return {
+        content: [
+          text({ ...meta, ...inspect(fetched.model, fetched.pixels) }),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -230,21 +279,22 @@ server.registerTool(
       regions: z.array(referenceRegion).min(1).max(12).optional(),
     },
   },
-  async (a) => {
-    const analyzed = analyzeReferencePhoto(a.file, a.regions);
-    return {
-      content: [
-        text(analyzed.meta),
-        image(
-          db.encode(
-            analyzed.preview.data,
-            analyzed.preview.width,
-            analyzed.preview.height,
+  async (a) =>
+    withActivity("analyze_reference", () => {
+      const analyzed = analyzeReferencePhoto(a.file, a.regions);
+      return {
+        content: [
+          text(analyzed.meta),
+          image(
+            db.encode(
+              analyzed.preview.data,
+              analyzed.preview.width,
+              analyzed.preview.height,
+            ),
           ),
-        ),
-      ],
-    };
-  },
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -260,13 +310,15 @@ server.registerTool(
     },
   },
   async (a) =>
-    result(
-      db.update(a.id, a.revision, {
-        action: "paint",
-        key: a.key ?? 0,
-        ops: a.operations,
-        symmetry: a.symmetry,
-      }),
+    withActivity("apply_operations", () =>
+      result(
+        db.update(a.id, a.revision, {
+          action: "paint",
+          key: a.key ?? 0,
+          ops: a.operations,
+          symmetry: a.symmetry,
+        }),
+      ),
     ),
 );
 
@@ -293,28 +345,29 @@ server.registerTool(
       hideOuter: z.boolean().optional(),
     },
   },
-  async (a) => {
-    const { pixels, pos, stack, ...info } = db.compose(a);
-    const meta = {
-      ...info,
-      ...inspect(info.model, pixels),
-      sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s),
-    };
-    if (a.render === false) return result(meta);
-    const sheet = renderContactSheet(
-      info.model,
-      pixels,
-      contactPresetTiles(a.preset ?? "overview"),
-      a.hideOuter ?? false,
-      a.background ?? "neutral",
-    );
-    return {
-      content: [
-        text(meta),
-        image(db.encode(sheet.data, sheet.width, sheet.height)),
-      ],
-    };
-  },
+  async (a) =>
+    withActivity("compose_skin", () => {
+      const { pixels, pos, stack, ...info } = db.compose(a);
+      const meta = {
+        ...info,
+        ...inspect(info.model, pixels),
+        sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s),
+      };
+      if (a.render === false) return result(meta);
+      const sheet = renderContactSheet(
+        info.model,
+        pixels,
+        contactPresetTiles(a.preset ?? "overview"),
+        a.hideOuter ?? false,
+        a.background ?? "neutral",
+      );
+      return {
+        content: [
+          text(meta),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -324,7 +377,10 @@ server.registerTool(
       "Replace the list of protected parts. Only unlock with user permission. revision is optional.",
     inputSchema: { ...changeOptional, locks },
   },
-  async (a) => result(db.update(a.id, a.revision, { locks: a.locks })),
+  async (a) =>
+    withActivity("set_locks", () =>
+      result(db.update(a.id, a.revision, { locks: a.locks })),
+    ),
 );
 
 server.registerTool(
@@ -333,7 +389,8 @@ server.registerTool(
     description: "Undo or redo one change. revision is optional.",
     inputSchema: { ...changeOptional, action: z.enum(["undo", "redo"]) },
   },
-  async (a) => result(db.update(a.id, a.revision, a.action)),
+  async (a) =>
+    withActivity("history", () => result(db.update(a.id, a.revision, a.action))),
 );
 
 const keys = Object.keys(renderAngles) as [ViewKey, ...ViewKey[]];
@@ -353,61 +410,66 @@ server.registerTool(
       background: backdrop.optional(),
     },
   },
-  async (a) => {
-    const { pixels, model, revision } = db.get(a.id);
-    if (a.contactSheet || a.preset) {
-      const tiles = a.views
-        ? a.views.map((view) => ({
-            view,
-            focus: a.focus,
-            grid: a.grid ?? a.focus === "head",
-          }))
-        : contactPresetTiles(a.preset ?? "overview").map((t) =>
-            a.grid !== undefined ? { ...t, grid: a.grid && t.focus === "head" } : t,
-          );
-      const sheet = renderContactSheet(
-        model,
-        pixels,
-        tiles,
-        a.hideOuter ?? false,
-        a.background ?? "neutral",
-      );
+  async (a) =>
+    withActivity("render_skin", () => {
+      const { pixels, model, revision } = db.get(a.id);
+      if (a.contactSheet || a.preset) {
+        const tiles = a.views
+          ? a.views.map((view) => ({
+              view,
+              focus: a.focus,
+              grid: a.grid ?? a.focus === "head",
+            }))
+          : contactPresetTiles(a.preset ?? "overview").map((t) =>
+              a.grid !== undefined
+                ? { ...t, grid: a.grid && t.focus === "head" }
+                : t,
+            );
+        const sheet = renderContactSheet(
+          model,
+          pixels,
+          tiles,
+          a.hideOuter ?? false,
+          a.background ?? "neutral",
+        );
+        return {
+          content: [
+            text({
+              revision,
+              contactSheet: true,
+              preset: a.views ? "custom" : a.preset ?? "overview",
+              views: tiles.map((t) =>
+                t.focus ? `${t.focus}:${t.view}` : t.view,
+              ),
+            }),
+            image(db.encode(sheet.data, sheet.width, sheet.height)),
+          ],
+        };
+      }
+      const views = a.views ?? (["front", "back", "threeQuarter"] as const);
       return {
         content: [
-          text({
-            revision,
-            contactSheet: true,
-            preset: a.views ? "custom" : a.preset ?? "overview",
-            views: tiles.map((t) => (t.focus ? `${t.focus}:${t.view}` : t.view)),
+          text({ revision, views }),
+          ...views.map((key) => {
+            const [yaw, pitch] = renderAngles[key],
+              width = 320,
+              height = a.focus ? 320 : 448;
+            const out = render(model, pixels, {
+              width,
+              height,
+              yaw,
+              pitch,
+              focus: a.focus,
+              hideOuter: a.hideOuter,
+            }).data;
+            if (a.grid && a.focus === "head" && ORTHO_HEAD_VIEWS.has(key)) {
+              drawHeadGrid(out, width, height, 0, 0, width, height, true);
+            }
+            return image(db.encode(out, width, height));
           }),
-          image(db.encode(sheet.data, sheet.width, sheet.height)),
         ],
       };
-    }
-    const views = a.views ?? (["front", "back", "threeQuarter"] as const);
-    return {
-      content: [
-        text({ revision, views }),
-        ...views.map((key) => {
-          const [yaw, pitch] = renderAngles[key],
-            width = 320,
-            height = a.focus ? 320 : 448;
-          const out = render(model, pixels, {
-            width,
-            height,
-            yaw,
-            pitch,
-            focus: a.focus,
-            hideOuter: a.hideOuter,
-          }).data;
-          if (a.grid && a.focus === "head" && ORTHO_HEAD_VIEWS.has(key)) {
-            drawHeadGrid(out, width, height, 0, 0, width, height, true);
-          }
-          return image(db.encode(out, width, height));
-        }),
-      ],
-    };
-  },
+    }),
 );
 
 server.registerTool(
@@ -417,7 +479,7 @@ server.registerTool(
       "Validate and save 64×64 Minecraft PNG to the studio exports directory. Returns absolute path and original texture. revision is optional.",
     inputSchema: changeOptional,
   },
-  async (a) => resultWithFile(a.id, a.revision),
+  async (a) => withActivity("export_skin", () => resultWithFile(a.id, a.revision)),
 );
 
 function resultWithFile(id: number, revision?: number) {
@@ -453,11 +515,15 @@ server.registerTool(
       "Manage editable sheets above the original (key 0). Supports human base generation, assets (with secondaryColor/accentColor), and group effects. Tip: use compose_skin to chain multiple steps in one call.",
     inputSchema: { ...changeOptional, edit: editSheet },
   },
-  async (a) => {
-    db.update(a.id, a.revision, a.edit);
-    const { pixels, pos, stack, ...info } = db.get(a.id);
-    return result({ ...info, sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s) });
-  },
+  async (a) =>
+    withActivity("design_layer", () => {
+      db.update(a.id, a.revision, a.edit);
+      const { pixels, pos, stack, ...info } = db.get(a.id);
+      return result({
+        ...info,
+        sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s),
+      });
+    }),
 );
 
 server.registerTool(

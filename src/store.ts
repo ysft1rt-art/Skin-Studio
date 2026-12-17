@@ -1,5 +1,5 @@
 import { render } from "./render.ts";
-import { db, atomic, snapshot } from "./database.ts";
+import { db, atomic, snapshot, setting, setSetting } from "./database.ts";
 import { root, home } from "./paths.ts";
 export { root, home };
 export {
@@ -349,6 +349,38 @@ export function fingerprint() {
     )
     .all() as { id: number; revision: number; pos: number; locks: string }[];
   return rows.map((r) => `${r.id}:${r.revision}:${r.pos}:${r.locks}`).join("|");
+}
+export type AgentActivity = {
+  agent: string;
+  tool: string;
+  state: "working" | "done";
+  ts: number;
+};
+const ACTIVITY_WORKING_TTL = 60_000;
+const ACTIVITY_DONE_TTL = 12_000;
+export function setAgentActivity(activity: AgentActivity) {
+  setSetting("agentActivity", JSON.stringify(activity));
+}
+export function getAgentActivity(now = Date.now()): AgentActivity | null {
+  const raw = setting("agentActivity");
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<AgentActivity>;
+    if (
+      typeof parsed.agent !== "string" ||
+      !parsed.agent ||
+      typeof parsed.tool !== "string" ||
+      (parsed.state !== "working" && parsed.state !== "done") ||
+      typeof parsed.ts !== "number"
+    )
+      return null;
+    const ttl =
+      parsed.state === "working" ? ACTIVITY_WORKING_TTL : ACTIVITY_DONE_TTL;
+    if (now - parsed.ts > ttl) return null;
+    return parsed as AgentActivity;
+  } catch {
+    return null;
+  }
 }
 export function exported(id: number, revision?: number) {
   const s = get(id);
