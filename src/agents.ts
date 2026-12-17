@@ -6,6 +6,7 @@ import {
   writeFileSync,
   mkdirSync,
   renameSync,
+  rmdirSync,
   unlinkSync,
   lstatSync,
   closeSync,
@@ -75,6 +76,7 @@ const clients = {
     label: "Codex",
     file: join(codexHome, "config.toml"),
     folder: codexHome,
+    skill: join(codexHome, "skills", "skin-studio", "SKILL.md"),
     bin: "codex",
   },
   claude: {
@@ -83,57 +85,133 @@ const clients = {
       ? join(claudeDir, ".claude.json")
       : join(home, ".claude.json"),
     folder: claudeDir || join(home, ".claude"),
+    skill: join(
+      claudeDir || join(home, ".claude"),
+      "skills",
+      "skin-studio",
+      "SKILL.md",
+    ),
     bin: "claude",
   },
   antigravity: {
     label: "Antigravity",
     file: join(home, ".gemini", "config", "mcp_config.json"),
     folder: join(home, ".gemini", "antigravity"),
+    skill: join(
+      home,
+      ".gemini",
+      "antigravity",
+      "skills",
+      "skin-studio",
+      "SKILL.md",
+    ),
     bin: "agy",
   },
   cursor: {
     label: "Cursor",
     file: join(home, ".cursor", "mcp.json"),
     folder: join(home, ".cursor"),
+    skill: join(home, ".cursor", "rules", "skin-studio.mdc"),
     bin: "cursor",
   },
   pi: {
     label: "Pi",
     file: join(piDir, "mcp.json"),
     folder: piDir,
+    skill: join(piDir, "skills", "skin-studio", "SKILL.md"),
     bin: "pi",
   },
   kimi: {
     label: "Kimi Code",
     file: join(kimiHome, "mcp.json"),
     folder: kimiHome,
+    skill: join(kimiHome, "skills", "skin-studio", "SKILL.md"),
     bin: "kimi",
   },
   deepseek: {
     label: "DeepSeek Harness",
     file: join(dshHome, "cordis.patch.yml"),
     folder: dshHome,
+    skill: join(dshHome, "skills", "skin-studio", "SKILL.md"),
     bin: "dsh",
   },
   gemini: {
     label: "Gemini CLI",
     file: join(home, ".gemini", "settings.json"),
     folder: join(home, ".gemini"),
+    skill: join(home, ".gemini", "skills", "skin-studio", "SKILL.md"),
     bin: "gemini",
   },
   opencode: {
     label: "OpenCode",
     file: opencodeFile,
     folder: dirname(opencodeFile),
+    skill: join(dirname(opencodeFile), "skills", "skin-studio", "SKILL.md"),
     bin: "opencode",
   },
   hermes: {
     label: "Hermes Agent",
     file: join(hermesHome, "config.yaml"),
     folder: hermesHome,
+    skill: join(hermesHome, "skills", "skin-studio", "SKILL.md"),
     bin: "hermes",
   },
 };
+const skillMarker = "<!-- skin-studio-managed-skill -->";
+const skillBody = `${skillMarker}
+# Skin Studio MCP
+
+Kullanıcı Minecraft skini oluşturma, düzenleme, yeniden stillendirme, fotoğraftan veya kullanıcı adından skin çıkarma, 3B önizleme ya da 64×64 PNG dışa aktarma istediğinde ("skin yap", "Minecraft skini oluştur", "karakter skini tasarla", "make/edit a Minecraft skin") harici araç aramadan veya özel çizim scripti yazmadan **doğrudan bağlı \`skin-studio\` MCP sunucusunu kullan**.
+
+## Hızlı İş Akışı
+1. **Tariften yeni skin:** Tek çağrıda \`compose_skin\` (\`create: { name, model: "classic" | "slim" }\`) + \`action: "human"\` veya \`action: "asset"\` + \`paint\` (\`band\` / \`rect\` / \`pattern\` / \`symmetry: true\`) + \`effect\` (\`autoShade\`, \`fabric\`, \`denim\`, \`leather\`, \`hair\`) çalıştır.
+2. **Fotoğraftan gerçek kişi skini:** Önce \`analyze_reference\` ile kalibre renkleri ve 5 tonlu paleti çıkar, ardından \`compose_skin\` (\`action: "human"\`, \`preset: "likeness"\`) ile oluştur, gerekirse 1 rötuş turu yap.
+3. **Minecraft kullanıcı adından:** \`import_username\` ile skini çek, yüzü korumak gerekirse \`set_locks\` (\`["head"]\`) uygula, \`compose_skin\` ile düzenle.
+4. **Mevcut projeyi düzenleme:** \`list_projects\` -> \`inspect_skin\` / \`read_part\` -> \`compose_skin\` veya \`apply_operations\`.
+5. **Teslim:** Dönen \`warnings\` listesini kontrol et (dış katmanda yarı saydam piksel varsa \`quantizeOuterAlpha: true\`), ardından \`export_skin\` ile 64×64 PNG olarak kaydet.
+6. İleri düzey tasarım kuralları için \`get_design_guide\` aracını oku.
+`;
+function skillContent(agent: Agent) {
+  const description =
+    "Use the connected skin-studio MCP server immediately whenever the user asks to create, make, edit, restyle, preview, or export a 64x64 Minecraft Java skin (Minecraft skin yap, skin oluştur, karakter skini tasarla, fotoğraftan veya kullanıcı adından skin çıkar).";
+  if (agent === "cursor") {
+    return `---\ndescription: ${description}\nalwaysApply: false\n---\n\n${skillBody}`;
+  }
+  return `---\nname: skin-studio\ndescription: ${description}\n---\n\n${skillBody}`;
+}
+function syncSkill(agent: Agent, remove: boolean) {
+  const target = clients[agent].skill;
+  try {
+    if (existsSync(target)) {
+      const info = lstatSync(target);
+      if (info.isSymbolicLink() || !info.isFile()) return false;
+      const current = readFileSync(target, "utf8");
+      if (!current.includes(skillMarker)) return false;
+      if (remove) {
+        unlinkSync(target);
+        if (agent !== "cursor") {
+          try {
+            rmdirSync(dirname(target));
+          } catch {
+            // Keep directory if non-empty.
+          }
+        }
+        return true;
+      }
+      const next = skillContent(agent);
+      if (current === next) return false;
+      writeFileSync(target, next, "utf8");
+      return true;
+    }
+    if (remove) return false;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, skillContent(agent), { flag: "wx" });
+    return true;
+  } catch {
+    // Skill installation is best-effort and must never break MCP config writes.
+    return false;
+  }
+}
 const textual = (agent: Agent) => agent === "deepseek" || agent === "hermes";
 const sectionOf = (agent: Agent) =>
   agent === "codex"
@@ -578,11 +656,12 @@ export async function manage(agent: Agent, action: Action) {
       );
     if (action === "remove") {
       const changed = mutate(agent, true);
+      syncSkill(agent, true);
       return {
         ...status(agent),
         ok: true,
         message: changed
-          ? "Kayıt kaldırıldı. İstemciyi yeniden başlat."
+          ? "Kayıt ve yönlendirme becerisi kaldırıldı. İstemciyi yeniden başlat."
           : "Kayıt zaten yok.",
       };
     }
@@ -590,6 +669,7 @@ export async function manage(agent: Agent, action: Action) {
       throw new ConfigError("Önce bağlantıyı ekle.");
     const { count, version } = await probe();
     const changed = action === "connect" && mutate(agent, false);
+    const skillSynced = syncSkill(agent, false);
     const updated = status(agent);
     if (updated.state !== "configured")
       throw new ConfigError("Kayıt doğrulanamadı. Ayarları yenile.");
@@ -601,7 +681,11 @@ export async function manage(agent: Agent, action: Action) {
       data,
       current: version === pkg.version,
       message:
-        (changed ? "Kayıt eklendi. " : "Kayıt doğrulandı. ") +
+        (changed
+          ? "Kayıt ve yönlendirme becerisi eklendi. "
+          : skillSynced
+            ? "Kayıt doğrulandı, yönlendirme becerisi güncellendi. "
+            : "Kayıt doğrulandı. ") +
         count +
         " MCP aracı bulundu, proje listesi okundu. MCP v" +
         version +

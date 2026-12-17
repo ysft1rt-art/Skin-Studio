@@ -33,6 +33,18 @@ const paths = {
   opencode: ".config/opencode/opencode.json",
   hermes: ".hermes/config.yaml",
 };
+const skillPaths = {
+  codex: ".codex/skills/skin-studio/SKILL.md",
+  claude: ".claude/skills/skin-studio/SKILL.md",
+  antigravity: ".gemini/antigravity/skills/skin-studio/SKILL.md",
+  cursor: ".cursor/rules/skin-studio.mdc",
+  pi: ".pi/agent/skills/skin-studio/SKILL.md",
+  kimi: ".kimi-code/skills/skin-studio/SKILL.md",
+  deepseek: ".dsh/skills/skin-studio/SKILL.md",
+  gemini: ".gemini/skills/skin-studio/SKILL.md",
+  opencode: ".config/opencode/skills/skin-studio/SKILL.md",
+  hermes: ".hermes/skills/skin-studio/SKILL.md",
+};
 const yamlSeed =
   "# DSH home-level MCP overrides.\n- insert:\n    - id: other\n      name: other-plugin\n";
 const hermesSeed =
@@ -131,7 +143,11 @@ for (const agent of agentIds) {
       assert.equal((await manage(agent, "test")).ok, true);
       assert.equal((await manage(agent, "connect")).ok, true);
       assert.equal(readFileSync(file, "utf8"), first);
+      const skillFile = join(dir, skillPaths[agent]);
+      assert.equal(existsSync(skillFile), true);
+      assert.match(readFileSync(skillFile, "utf8"), /skin-studio-managed-skill/);
       assert.equal((await manage(agent, "remove")).ok, true);
+      assert.equal(existsSync(skillFile), false);
       assert.equal(status(agent).state, "missing");
       const final = readFileSync(file, "utf8");
       if (agent === "codex") assert.equal(final, seed.codex);
@@ -188,4 +204,16 @@ test("hermes refuses flow-style mcp_servers without touching the file", async ()
   const result = await manage("hermes", "connect");
   assert.equal(result.ok, false);
   assert.equal(readFileSync(file, "utf8"), flow);
+});
+
+test("custom user skill file without marker is preserved on connect and remove", async () => {
+  const file = join(dir, paths.codex);
+  const skillFile = join(dir, skillPaths.codex);
+  writeFileSync(file, seed.codex);
+  mkdirSync(dirname(skillFile), { recursive: true });
+  writeFileSync(skillFile, "# My Custom Skill\n");
+  assert.equal((await manage("codex", "connect")).ok, true);
+  assert.equal(readFileSync(skillFile, "utf8"), "# My Custom Skill\n");
+  assert.equal((await manage("codex", "remove")).ok, true);
+  assert.equal(readFileSync(skillFile, "utf8"), "# My Custom Skill\n");
 });

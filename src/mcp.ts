@@ -46,7 +46,7 @@ import {
 import { preset } from "./preset.ts";
 
 const SERVER_INSTRUCTIONS = [
-  "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms).",
+  "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
   "Fastest pipeline: call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
   "Real-life person photo workflow: 1) Call analyze_reference on the local PNG/JPEG photo to extract calibrated hexes & 5-tone hue-shifted ramps (no hex guessing). 2) Build the full person in 1 compose_skin call using action:'human' + custom paint details, with preset:'likeness' or 'overview' (includes 0..7 head pixel grid). 3) Fix any reported inspect warnings or likeness details in 1 polish pass (use quantizeOuterAlpha:true if semi-transparent outer pixels appear). 4) Call export_skin.",
@@ -122,7 +122,7 @@ server.registerTool(
   "create_skin",
   {
     description:
-      "Create a 64×64 skin. template='blank' gives a solid base, 'violet' starts with a shaded hoodie, 'human' generates a complete anatomically shaded human base from the optional human spec. Set render=true to immediately get a contact sheet PNG.",
+      "Create a new 64×64 Minecraft Java skin project (skin yap / skin oluştur). template='blank' gives a solid base, 'violet' starts with a shaded hoodie, 'human' generates a complete anatomically shaded human base from the optional human spec. Set render=true to immediately get a contact sheet PNG. Tip: prefer compose_skin with create:{name,model} to create + customize + render in 1 call.",
     inputSchema: {
       name,
       model,
@@ -326,7 +326,7 @@ server.registerTool(
   "compose_skin",
   {
     description:
-      "Preferred all-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
+      "START HERE whenever the user asks to make, create, design, or edit a Minecraft skin (skin yap / skin oluştur / karakter skini tasarla). All-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
     inputSchema: {
       id: id.optional(),
       revision: id.optional(),
