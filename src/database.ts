@@ -137,8 +137,15 @@ export function setSetting(key: string, value: string) {
 }
 const previous = setting("release");
 if (previous !== pkg.version) {
-  if (previous) snapshot("upgrade");
-  setSetting("release", pkg.version);
+  if (previous) {
+    const recentUpgrade = snapshots().some(
+      (s) => s.name.startsWith("upgrade-") && Date.now() - s.time < 30000,
+    );
+    if (!recentUpgrade) snapshot("upgrade");
+  }
+  atomic(() => {
+    if (setting("release") !== pkg.version) setSetting("release", pkg.version);
+  });
 }
 
 // Read a consistent SQLite snapshot including uncheckpointed WAL records.

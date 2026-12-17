@@ -182,8 +182,7 @@ export function humanPixels(model: Model, spec: HumanSpec): Pixels {
 
   const eyeStyle = spec.face?.eyeStyle ?? "realistic_1px";
   const eyeColor = rgb3(spec.face?.eyeColor ?? "#4b382a");
-  const eyeRow =
-    spec.face?.eyeRow ?? (eyeStyle === "realistic_1px" ? 4 : 4);
+  const eyeRow = spec.face?.eyeRow ?? 4;
   const browColor = rgb3(
     spec.face?.eyebrowColor ??
       (hairStyle === "bald" ? "#4b3b30" : spec.hair?.color ?? "#3a2b24"),

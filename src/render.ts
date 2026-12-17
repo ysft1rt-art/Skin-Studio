@@ -224,12 +224,14 @@ const GLYPHS: Record<string, string[]> = {
   G: ["011", "100", "101", "101", "011"],
   H: ["101", "101", "111", "101", "101"],
   I: ["111", "010", "010", "010", "111"],
+  J: ["001", "001", "001", "101", "010"],
   K: ["101", "101", "110", "101", "101"],
   L: ["100", "100", "100", "100", "111"],
   M: ["101", "111", "101", "101", "101"],
   N: ["111", "101", "101", "101", "101"],
   O: ["010", "101", "101", "101", "010"],
   P: ["110", "101", "110", "100", "100"],
+  Q: ["010", "101", "101", "111", "001"],
   R: ["110", "101", "110", "101", "101"],
   S: ["011", "100", "010", "001", "110"],
   T: ["111", "010", "010", "010", "010"],
@@ -238,6 +240,7 @@ const GLYPHS: Record<string, string[]> = {
   W: ["101", "101", "101", "111", "101"],
   X: ["101", "101", "010", "101", "101"],
   Y: ["101", "101", "010", "010", "010"],
+  Z: ["111", "001", "010", "100", "111"],
   "/": ["001", "001", "010", "100", "100"],
   ".": ["000", "000", "000", "000", "010"],
   "-": ["000", "000", "111", "000", "000"],
@@ -274,7 +277,15 @@ export function drawText(
   scale = 2,
 ) {
   let cursor = x;
-  for (const ch of text.toUpperCase()) {
+  const ascii = text
+    .toLocaleUpperCase("tr-TR")
+    .replaceAll("Ç", "C")
+    .replaceAll("Ğ", "G")
+    .replaceAll("İ", "I")
+    .replaceAll("Ö", "O")
+    .replaceAll("Ş", "S")
+    .replaceAll("Ü", "U");
+  for (const ch of ascii) {
     const g = GLYPHS[ch] ?? GLYPHS[" "];
     for (let gy = 0; gy < 5; gy++) {
       for (let gx = 0; gx < 3; gx++) {
@@ -398,7 +409,7 @@ const BACKDROPS: Record<
   },
 };
 
-const ORTHO_HEAD_VIEWS = new Set<ViewKey>([
+export const ORTHO_HEAD_VIEWS = new Set<ViewKey>([
   "front",
   "back",
   "left",

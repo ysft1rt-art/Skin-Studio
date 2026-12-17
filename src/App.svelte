@@ -95,6 +95,7 @@
   let pinned = Boolean(
       (window as unknown as { __SKIN_PINNED__?: boolean }).__SKIN_PINNED__,
     ),
+    pinnedBeforeMini = pinned,
     mini = false,
     maximized = false;
   let theme: ThemeId =
@@ -255,11 +256,12 @@
   function toggleMini() {
     mini = !mini;
     if (mini) {
+      pinnedBeforeMini = pinned;
       flat = false;
       full = false;
       pinned = true;
     } else {
-      pinned = false;
+      pinned = pinnedBeforeMini;
     }
     sendDesktop(mini ? "mini:on" : "mini:off");
   }
@@ -632,6 +634,35 @@
     zoom = Math.max(0.5, Math.min(4, Math.round((zoom + d) * 10) / 10));
   }
 
+  let walkFrame = 0,
+    lastWalk = 0;
+  function stopWalk() {
+    if (walkFrame) {
+      cancelAnimationFrame(walkFrame);
+      walkFrame = 0;
+    }
+    stride = 0;
+  }
+  function tickWalk(now: number) {
+    if (!playing) {
+      stopWalk();
+      return;
+    }
+    if (now - lastWalk >= 33) {
+      lastWalk = now;
+      stride = Math.sin(Date.now() / 205) * 0.58;
+    }
+    walkFrame = requestAnimationFrame(tickWalk);
+  }
+  $: if (typeof requestAnimationFrame !== "undefined") {
+    if (playing && !walkFrame) {
+      lastWalk = 0;
+      walkFrame = requestAnimationFrame(tickWalk);
+    } else if (!playing && (walkFrame || stride)) {
+      stopWalk();
+    }
+  }
+
   onMount(() => {
     const win = window as unknown as {
       __setMaximized?: (v: boolean) => void;
@@ -689,13 +720,9 @@
       }
     });
     void refreshUpdate();
-    const walk = setInterval(
-      () => (stride = playing ? Math.sin(Date.now() / 205) * 0.58 : 0),
-      45,
-    );
     return () => {
       es.close();
-      clearInterval(walk);
+      stopWalk();
       delete win.__setMaximized;
       delete win.__onDownloadDone;
     };
@@ -957,7 +984,7 @@
     {#if comparing}
       <div class="compare-badge">Önceki sürüm gösteriliyor</div>
     {/if}
-    {#if !flat && !hidden.includes("leftLeg") && zoom === 1 && pitch < 0.45 && pitch > -0.45 && !panX && !panY}
+    {#if !flat && !(hidden.includes("leftLeg") && hidden.includes("rightLeg")) && zoom === 1 && pitch < 0.45 && pitch > -0.45 && !panX && !panY}
       <div
         class="shadow"
         style:top={ch / 0.84 / 2 + Math.min(cw / 25, ch / 37) * 16 + "px"}

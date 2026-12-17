@@ -224,6 +224,7 @@ fn launch(smoke: bool) -> Result<(), Box<dyn std::error::Error>> {
         _ => (1240, 820),
     };
     let mut pinned = sizes.get(3) == Some(&1);
+    let mut pinned_before_mini = pinned;
     let mut mini = false;
     let url = format!("http://127.0.0.1:{port}/");
     let events = EventLoopBuilder::<UserAction>::with_user_event().build();
@@ -352,6 +353,7 @@ fn launch(smoke: bool) -> Result<(), Box<dyn std::error::Error>> {
                 retries += 1;
                 match start_server(&root, &data, port) {
                     Ok((child, _)) => {
+                        retries = 0;
                         service = Some(child);
                         let _ = webview.evaluate_script("location.reload()");
                     }
@@ -383,7 +385,8 @@ fn launch(smoke: bool) -> Result<(), Box<dyn std::error::Error>> {
             }
             | Event::UserEvent(UserAction::Quit) => {
                 if !smoke {
-                    let state = format!("{} {} {} {}", size.0, size.1, window.is_maximized() as u8, (pinned && !mini) as u8);
+                    let saved_pin = if mini { pinned_before_mini } else { pinned };
+                    let state = format!("{} {} {} {}", size.0, size.1, window.is_maximized() as u8, saved_pin as u8);
                     let _ = fs::write(&prefs, state);
                 }
                 drop(service.take());
@@ -429,12 +432,17 @@ fn launch(smoke: bool) -> Result<(), Box<dyn std::error::Error>> {
                 window.set_always_on_top(on);
             }
             Event::UserEvent(UserAction::Mini(on)) => {
+                if on {
+                    pinned_before_mini = pinned;
+                    pinned = true;
+                } else {
+                    pinned = pinned_before_mini;
+                }
                 mini = on;
-                pinned = on;
                 if on && window.is_maximized() {
                     window.set_maximized(false);
                 }
-                window.set_always_on_top(on);
+                window.set_always_on_top(pinned);
                 window.set_inner_size(if on {
                     LogicalSize::new(420, 560)
                 } else {

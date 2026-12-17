@@ -13,8 +13,13 @@ import { readFileSync, writeFileSync, realpathSync, statSync } from "node:fs";
 import { join, dirname, basename, isAbsolute } from "node:path";
 import { PNG } from "pngjs";
 import {
+  empty,
   inspect,
+  offset,
   quantizeOuterAlpha,
+  rect,
+  symmetricFace,
+  faces,
   type Op,
   type Part,
   type Model,
@@ -40,15 +45,44 @@ export function encode(p: Pixels, width = 64, height = 64) {
   png.data = Buffer.from(p);
   return PNG.sync.write(png);
 }
+function upgradeLegacySkin(data: Uint8Array): Pixels {
+  const out = empty();
+  out.set(data, 0);
+  // Mirror right leg -> left leg and right arm -> left arm (standard 64x32 -> 64x64 upgrade).
+  for (const [srcPart, dstPart] of [
+    ["rightLeg", "leftLeg"],
+    ["rightArm", "leftArm"],
+  ] as const) {
+    for (const face of faces) {
+      const srcR = rect("classic", { part: srcPart, face, layer: "base" });
+      const dstR = rect("classic", {
+        part: dstPart,
+        face: symmetricFace(face),
+        layer: "base",
+      });
+      for (let y = 0; y < srcR.h; y++) {
+        for (let x = 0; x < srcR.w; x++) {
+          const si = offset(srcR, x, y);
+          const di = offset(dstR, dstR.w - 1 - x, y);
+          out.set(out.subarray(si, si + 4), di);
+        }
+      }
+    }
+  }
+  return out;
+}
 export function decode(bytes: Buffer) {
+  const ihdrW = bytes.length >= 24 ? bytes.readUInt32BE(16) : 0;
+  const ihdrH = bytes.length >= 24 ? bytes.readUInt32BE(20) : 0;
   if (
     bytes.length < 33 ||
     bytes.length > 1048576 ||
-    bytes.readUInt32BE(16) !== 64 ||
-    bytes.readUInt32BE(20) !== 64
+    ihdrW !== 64 ||
+    (ihdrH !== 64 && ihdrH !== 32)
   )
     throw Error("64×64 PNG gerekli (en fazla 1 MB)");
   const { data, width, height } = PNG.sync.read(bytes);
+  if (width === 64 && height === 32) return upgradeLegacySkin(data);
   if (width !== 64 || height !== 64) throw Error("64×64 PNG gerekli");
   return new Uint8ClampedArray(data);
 }
@@ -136,6 +170,15 @@ function meta(r: Row): Meta {
 }
 const projectFields =
   "p.*,(SELECT min(pos) FROM versions v WHERE v.id=p.id) AS first";
+function metaById(id: number): Meta {
+  const r = db
+    .prepare(
+      "SELECT " + projectFields + " FROM projects p WHERE p.id=? AND p.archived=0",
+    )
+    .get(id) as Row | undefined;
+  if (!r) throw Error("Proje bulunamadı");
+  return meta(r);
+}
 export function list(archived = false) {
   return (
     db
@@ -192,7 +235,7 @@ export function create(
         .run(name, model).lastInsertRowid,
     );
     db.prepare("INSERT INTO versions VALUES(?,?,?)").run(id, 0, encode(pixels));
-    return list()[0];
+    return metaById(id);
   });
 }
 export function update(
@@ -288,7 +331,7 @@ export function update(
       db.prepare(
         "UPDATE projects SET revision=revision+1,locks=? WHERE id=?",
       ).run(JSON.stringify([...new Set(action.locks)]), id);
-    return list().find((m) => m.id === id)!;
+    return metaById(id);
   });
 }
 export function previousPixels(id: number): Pixels | null {
@@ -319,7 +362,7 @@ export function exported(id: number, revision?: number) {
     file: "skin-" + id + "-" + s.model + "-v" + s.revision + ".png",
   };
 }
-export function save(id: number, revision?: number) {
+export function saveExport(id: number, revision?: number) {
   const { png, file } = exported(id, revision),
     path = join(output, file);
   try {
@@ -331,7 +374,10 @@ export function save(id: number, revision?: number) {
     )
       throw err;
   }
-  return path;
+  return { path, png };
+}
+export function save(id: number, revision?: number) {
+  return saveExport(id, revision).path;
 }
 
 export function compose(input: {
@@ -389,7 +435,14 @@ export function organize(
   name?: string,
   position?: number,
 ) {
-  if (action === "delete") snapshot("delete");
+  if (action === "delete") {
+    const check = db
+      .prepare("SELECT archived FROM projects WHERE id=? AND revision=?")
+      .get(id, revision);
+    if (!check) throw Error("Proje değişti. Listeyi yenile.");
+    if (!check.archived) throw Error("Önce projeyi arşivle");
+    snapshot("delete");
+  }
   return atomic(() => {
     const row = db
       .prepare("SELECT * FROM projects WHERE id=? AND revision=?")

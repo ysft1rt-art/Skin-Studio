@@ -122,3 +122,21 @@ test("release metadata and stable comparison", () => {
     pkg.version,
   );
 });
+test("rejected delete does not create stray backup and decode upgrades 64x32 legacy skins", () => {
+  const { id, revision } = db.create("Silme Testi", "classic");
+  const before = db.snapshots().filter((s) => s.name.startsWith("delete-")).length;
+  assert.throws(() => db.organize(id, revision, "delete"), /arşivle/);
+  const after = db.snapshots().filter((s) => s.name.startsWith("delete-")).length;
+  assert.equal(after, before);
+
+  const legacy = new Uint8ClampedArray(64 * 32 * 4);
+  // Paint a distinctive pixel on rightArm front (u=44, v=20)
+  const srcIdx = (20 * 64 + 44) * 4;
+  legacy.set([180, 90, 40, 255], srcIdx);
+  const upgraded = db.decode(db.encode(legacy, 64, 32));
+  assert.equal(upgraded.length, 64 * 64 * 4);
+  // Original rightArm front (44,20) preserved and mirrored onto leftArm front (39,52)
+  assert.deepEqual([...upgraded.subarray(srcIdx, srcIdx + 4)], [180, 90, 40, 255]);
+  const dstIdx = (52 * 64 + 39) * 4;
+  assert.deepEqual([...upgraded.subarray(dstIdx, dstIdx + 4)], [180, 90, 40, 255]);
+});

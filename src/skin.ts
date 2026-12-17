@@ -492,8 +492,12 @@ export function expandSymmetry(model: Model, ops: Op[]): Op[] {
       case "pattern": {
         const face = symmetricFace(o.face);
         const r = rect(model, { part: other, face, layer: o.layer });
-        const rows = o.rows.map((row) => [...row].reverse().join(""));
-        const maxLen = Math.max(...rows.map((row) => [...row].length));
+        const maxLen = Math.max(0, ...o.rows.map((row) => [...row].length));
+        const rows = o.rows.map((row) => {
+          const chars = [...row];
+          while (chars.length < maxLen) chars.push(".");
+          return chars.reverse().join("");
+        });
         out.push({
           part: other,
           face,

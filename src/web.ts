@@ -127,7 +127,6 @@ const commands = z.discriminatedUnion("cmd", [
       action: z.enum(actions),
     })
     .strict(),
-  z.object({ cmd: z.literal("save_export"), ...change }),
   z
     .object({
       cmd: z.literal("mineskin_upload"),
@@ -194,8 +193,6 @@ async function run(c: z.infer<typeof commands>) {
       return overview();
     case "agent":
       return manage(c.agent, c.action);
-    case "save_export":
-      return { path: db.save(c.id, c.revision) };
     case "mineskin_upload": {
       const s = db.get(c.id);
       const { png, file } = db.exported(c.id, c.revision);
@@ -265,7 +262,7 @@ const server = createServer(async (req, res) => {
     if (
       req.method === "POST" &&
       path === "/api" &&
-      req.headers["content-type"] === "application/json" &&
+      req.headers["content-type"]?.toLowerCase().startsWith("application/json") &&
       req.headers.origin === origin
     ) {
       const chunks: Buffer[] = [];
@@ -279,6 +276,18 @@ const server = createServer(async (req, res) => {
         JSON.parse(Buffer.concat(chunks).toString()),
       );
       const out = await run(parsed);
+      if (
+        parsed.cmd === "stroke" ||
+        parsed.cmd === "history" ||
+        parsed.cmd === "manage" ||
+        parsed.cmd === "restore"
+      ) {
+        const fp = db.fingerprint();
+        if (fp !== lastFingerprint) {
+          lastFingerprint = fp;
+          broadcast("ui");
+        }
+      }
       res.end(JSON.stringify(out));
       return;
     }

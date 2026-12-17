@@ -40,6 +40,7 @@ import {
   renderContactSheet,
   contactPresetTiles,
   drawHeadGrid,
+  ORTHO_HEAD_VIEWS,
   type ViewKey,
 } from "./render.ts";
 import { preset } from "./preset.ts";
@@ -399,7 +400,7 @@ server.registerTool(
             focus: a.focus,
             hideOuter: a.hideOuter,
           }).data;
-          if (a.grid && a.focus === "head") {
+          if (a.grid && a.focus === "head" && ORTHO_HEAD_VIEWS.has(key)) {
             drawHeadGrid(out, width, height, 0, 0, width, height, true);
           }
           return image(db.encode(out, width, height));
@@ -420,8 +421,8 @@ server.registerTool(
 );
 
 function resultWithFile(id: number, revision?: number) {
-  const path = db.save(id, revision);
-  return { content: [text({ path }), image(db.exported(id, revision).png)] };
+  const { path, png } = db.saveExport(id, revision);
+  return { content: [text({ path }), image(png)] };
 }
 
 server.registerTool(

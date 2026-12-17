@@ -25,6 +25,7 @@ import { assetPixels, effect } from "../src/design.ts";
 import {
   renderContactSheet,
   contactPresetTiles,
+  drawText,
 } from "../src/render.ts";
 import { analyzeReferencePhoto } from "../src/reference.ts";
 
@@ -404,5 +405,45 @@ test("MCP end-to-end: one-shot compose_skin create+human, read_part, analyze_ref
   assert.equal(prompt.messages[0].content.type, "text");
   if (prompt.messages[0].content.type === "text") {
     assert.match(prompt.messages[0].content.text, /analyze_reference/);
+  }
+});
+
+test("symmetry mirrors ragged pattern rows and drawText renders J/Q/Z + Turkish glyphs", () => {
+  const base = preset("classic", true);
+  const out = apply(
+    "classic",
+    base,
+    [],
+    [
+      {
+        op: "pattern",
+        part: "rightArm",
+        face: "front",
+        layer: "base",
+        x: 0,
+        y: 0,
+        rows: ["AABB", "CC"],
+        palette: { A: "#ff0000", B: "#00ff00", C: "#0000ff" },
+      },
+    ],
+    true,
+  );
+  const la = rect("classic", { part: "leftArm", face: "front", layer: "base" });
+  // Mirrored row 0: BBAA, row 1: ..CC (C must land on columns 2 and 3, not 0 and 1)
+  assert.equal(hex(out, offset(la, 0, 0)), "#00ff00");
+  assert.equal(hex(out, offset(la, 3, 0)), "#ff0000");
+  assert.notEqual(hex(out, offset(la, 0, 1)), "#0000ff");
+  assert.equal(hex(out, offset(la, 2, 1)), "#0000ff");
+  assert.equal(hex(out, offset(la, 3, 1)), "#0000ff");
+
+  const buf = new Uint8ClampedArray(64 * 16 * 4);
+  drawText(buf, 64, 16, 0, 0, "JQZÇĞİÖŞÜ", [255, 255, 255], 1);
+  // Every character column block (width 4px each) should have lit pixels
+  for (let ch = 0; ch < 9; ch++) {
+    let lit = 0;
+    for (let y = 0; y < 5; y++)
+      for (let x = ch * 4; x < ch * 4 + 3; x++)
+        if (buf[(y * 64 + x) * 4] === 255) lit++;
+    assert.ok(lit > 0, `glyph ${ch} should render pixels`);
   }
 });

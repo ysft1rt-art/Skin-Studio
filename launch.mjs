@@ -6,8 +6,7 @@ async function running() {
       signal: AbortSignal.timeout(1500),
       redirect: "error",
     });
-    const data = await r.json();
-    return Array.isArray(data) && data[0]?.model && data[0]?.revision;
+    return r.ok && Boolean(r.headers.get("x-skin-studio"));
   } catch {
     return false;
   }
