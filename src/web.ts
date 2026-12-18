@@ -11,7 +11,8 @@ import {
   updateStatus,
 } from "./maintenance.ts";
 import { isThemeId, isThemeSetting } from "./themes.ts";
-import { name } from "./schema.ts";
+import { name, model, editSheet } from "./schema.ts";
+import { preset } from "./preset.ts";
 import pkg from "../package.json" with { type: "json" };
 import { actions, agentIds, manage, overview } from "./agents.ts";
 import { uploadToMineSkin, visibilities } from "./mineskin.ts";
@@ -74,6 +75,36 @@ const commands = z.discriminatedUnion("cmd", [
       ...change,
       key: z.number().int().nonnegative(),
       ops: ops.refine((list) => list.every((op) => op.op === "pixels")),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("sheet"),
+      ...change,
+      op: editSheet,
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("create"),
+      name,
+      model,
+      template: z.enum(["blank", "violet"]).default("blank"),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("import_png"),
+      name,
+      model,
+      png: z.string().min(1).max(1500000),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("import_username"),
+      username: z.string().trim().min(3).max(16),
+      name: name.optional(),
     })
     .strict(),
   z
@@ -145,6 +176,20 @@ async function run(c: z.infer<typeof commands>) {
         key: c.key,
         ops: c.ops,
       });
+    case "sheet":
+      return db.update(c.id, c.revision, c.op);
+    case "create":
+      return db.create(
+        c.name,
+        c.model,
+        preset(c.model, c.template === "blank"),
+      );
+    case "import_png":
+      return db.create(c.name, c.model, db.decode(Buffer.from(c.png, "base64")));
+    case "import_username": {
+      const skin = await db.fetchMinecraftSkin(c.username);
+      return db.create(c.name || skin.name, skin.model, skin.pixels);
+    }
     case "history":
       return db.update(c.id, c.revision, c.action);
     case "settings":
@@ -281,7 +326,7 @@ const server = createServer(async (req, res) => {
       let size = 0;
       for await (const b of req) {
         size += b.length;
-        if (size > 1500000) throw Error("Dosya çok büyük");
+        if (size > 2000000) throw Error("Dosya çok büyük");
         chunks.push(b);
       }
       const parsed = commands.parse(
@@ -290,6 +335,10 @@ const server = createServer(async (req, res) => {
       const out = await run(parsed);
       if (
         parsed.cmd === "stroke" ||
+        parsed.cmd === "sheet" ||
+        parsed.cmd === "create" ||
+        parsed.cmd === "import_png" ||
+        parsed.cmd === "import_username" ||
         parsed.cmd === "history" ||
         parsed.cmd === "manage" ||
         parsed.cmd === "restore"

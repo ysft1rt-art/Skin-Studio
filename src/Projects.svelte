@@ -12,8 +12,11 @@
     Download,
     Undo2,
     Trash2,
+    Plus,
+    Upload,
+    UserRoundSearch,
   } from "@lucide/svelte";
-  import type { Meta } from "./skin.ts";
+  import type { Meta, Model } from "./skin.ts";
   import Logo from "./Logo.svelte";
   import Select from "./Select.svelte";
   import { ask } from "./confirm.ts";
@@ -25,12 +28,20 @@
   export let refreshUpdate: () => Promise<void>;
   export let quitForUpdate: () => void;
   let dialog: HTMLDialogElement;
-  const tabs = ["Proje", "Geçmiş", "Arşiv", "Yedekler", "Hakkında"];
+  const tabs = ["Yeni", "Proje", "Geçmiş", "Arşiv", "Yedekler", "Hakkında"];
   let tab = 0,
     busy = false,
     message = "",
     failed = false,
     name = "";
+  let newName = "",
+    newModel: Model = "classic",
+    newTemplate: "blank" | "violet" = "blank";
+  let importFile: File | undefined,
+    importName = "",
+    importModel: Model = "classic",
+    fileInput: HTMLInputElement | undefined;
+  let mcUsername = "";
   let selected: Meta | undefined;
   let info:
     | {
@@ -87,17 +98,90 @@
       history = undefined;
       info = await api("library");
       await refreshUpdate();
-      if (i === 1 && selected)
+      if (i === 2 && selected)
         history = await api("timeline", { id: selected.id });
     });
   }
   function open() {
     dialog.showModal();
-    show(active ? 0 : 2);
+    show(active ? 1 : 0);
+  }
+  export function openNew() {
+    dialog.showModal();
+    show(0);
   }
   export function openAbout() {
     dialog.showModal();
-    show(4);
+    show(5);
+  }
+  function fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const str = String(reader.result ?? "");
+        const comma = str.indexOf(",");
+        resolve(comma >= 0 ? str.slice(comma + 1) : str);
+      };
+      reader.onerror = () => reject(Error("Dosya okunamadı"));
+      reader.readAsDataURL(file);
+    });
+  }
+  function pickPng(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    importFile = file;
+    if (file && !importName.trim()) {
+      importName = file.name.replace(/\.png$/i, "").slice(0, 60);
+    }
+  }
+  function createProject() {
+    void run(async () => {
+      const trimmed = newName.trim();
+      if (!trimmed) throw Error("Proje adı gerekli");
+      const created = await api("create", {
+        name: trimmed,
+        model: newModel,
+        template: newTemplate,
+      });
+      newName = "";
+      await refresh(created.id);
+      dialog.close();
+    });
+  }
+  function importPng() {
+    void run(async () => {
+      if (!importFile) throw Error("Bir PNG dosyası seç");
+      if (!/\.png$/i.test(importFile.name))
+        throw Error("Yalnızca .png dosyası içe aktarılabilir");
+      if (importFile.size > 1048576)
+        throw Error("PNG dosyası 1 MB sınırını aşıyor");
+      const png = await fileToBase64(importFile);
+      const finalName =
+        importName.trim() ||
+        importFile.name.replace(/\.png$/i, "").slice(0, 60) ||
+        "İçe aktarılan";
+      const created = await api("import_png", {
+        name: finalName,
+        model: importModel,
+        png,
+      });
+      importFile = undefined;
+      importName = "";
+      if (fileInput) fileInput.value = "";
+      await refresh(created.id);
+      dialog.close();
+    });
+  }
+  function importFromUsername() {
+    void run(async () => {
+      const user = mcUsername.trim();
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(user))
+        throw Error("Geçerli bir Minecraft kullanıcı adı gir (3–16 karakter)");
+      const created = await api("import_username", { username: user });
+      mcUsername = "";
+      await refresh(created.id);
+      dialog.close();
+    });
   }
   function manage(item: Meta, action: string, position?: number) {
     void run(async () => {
@@ -213,7 +297,107 @@
         on:click={() => show(i)}>{title}</button
       >{/each}
   </nav>
-  {#if tab === 0 && selected}
+  {#if tab === 0}
+    <section class="card" aria-label="Yeni proje oluştur">
+      <h3><Plus size={15} />Yeni proje</h3>
+      <form class="stack-form" on:submit|preventDefault={createProject}>
+        <input
+          maxlength="60"
+          aria-label="Yeni proje adı"
+          placeholder="Proje adı (ör. Yıldız)"
+          bind:value={newName}
+        />
+        <div class="line">
+          <div class="field-select">
+            <Select
+              variant="field"
+              label="Model tipi"
+              bind:value={newModel}
+              options={[
+                { value: "classic", label: "Classic (4 px)" },
+                { value: "slim", label: "Slim (3 px)" },
+              ]}
+            />
+          </div>
+          <div class="field-select">
+            <Select
+              variant="field"
+              label="Başlangıç şablonu"
+              bind:value={newTemplate}
+              options={[
+                { value: "blank", label: "Boş şablon" },
+                { value: "violet", label: "Mor Gece" },
+              ]}
+            />
+          </div>
+          <button
+            class="action primary"
+            type="submit"
+            disabled={busy || !newName.trim()}
+            ><Plus size={14} />Oluştur</button
+          >
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="PNG içe aktar">
+      <h3><Upload size={15} />PNG içe aktar</h3>
+      <form class="stack-form" on:submit|preventDefault={importPng}>
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept=".png,image/png"
+          aria-label="Skin PNG dosyası"
+          on:change={pickPng}
+        />
+        <div class="line">
+          <input
+            maxlength="60"
+            aria-label="İçe aktarılan proje adı"
+            placeholder="Proje adı"
+            bind:value={importName}
+          />
+          <div class="field-select">
+            <Select
+              variant="field"
+              label="İçe aktarılan model tipi"
+              bind:value={importModel}
+              options={[
+                { value: "classic", label: "Classic (4 px)" },
+                { value: "slim", label: "Slim (3 px)" },
+              ]}
+            />
+          </div>
+          <button
+            class="action primary"
+            type="submit"
+            disabled={busy || !importFile}
+            ><Upload size={14} />İçe aktar</button
+          >
+        </div>
+        <small>64×64 veya 64×32 PNG (en fazla 1 MB). Dosyayı doğrudan pencereye de sürükleyebilirsin.</small>
+      </form>
+    </section>
+
+    <section class="card" aria-label="Minecraft kullanıcı adından al">
+      <h3><UserRoundSearch size={15} />Minecraft kullanıcı adından al</h3>
+      <form class="line" on:submit|preventDefault={importFromUsername}>
+        <input
+          maxlength="16"
+          aria-label="Minecraft kullanıcı adı"
+          placeholder="Kullanıcı adı (ör. Notch)"
+          bind:value={mcUsername}
+        />
+        <button
+          class="action primary"
+          type="submit"
+          disabled={busy || mcUsername.trim().length < 3}
+          ><UserRoundSearch size={14} />Al</button
+        >
+      </form>
+      <small>Model tipi (Classic/Slim) Mojang profilinden otomatik algılanır.</small>
+    </section>
+  {:else if tab === 1 && selected}
     <p>
       #{selected.id} · {selected.model === "slim" ? "Slim" : "Classic"} · Sürüm {selected.revision}
     </p>
@@ -235,7 +419,7 @@
         on:click={() => selected && manage(selected, "duplicate")}
         ><Copy size={15} />Çoğalt</button
       >
-      <button class="action" disabled={busy} on:click={() => show(1)}
+      <button class="action" disabled={busy} on:click={() => show(2)}
         ><History size={15} />Geçmişi gör</button
       >
       <button
@@ -249,7 +433,7 @@
       Arşivlenen projeler MCP listesinden kaldırılır. İstediğin zaman geri
       alabilirsin.
     </p>
-  {:else if tab === 1 && selected}
+  {:else if tab === 2 && selected}
     <strong>{selected.name}</strong>
     <p>
       Bir adımı seçerek o görünümü katmanlarıyla yeni bir projeye kopyala. Son
@@ -280,7 +464,7 @@
           </button>
         {/each}
       </div>{/if}
-  {:else if tab === 2}
+  {:else if tab === 3}
     {#each info?.archived ?? [] as item}
       <div class="line row">
         <span>{item.name} · #{item.id}</span>
@@ -298,7 +482,7 @@
         >
       </div>
     {:else}<p>Arşivde proje yok.</p>{/each}
-  {:else if tab === 3}
+  {:else if tab === 4}
     <button
       class="action primary"
       disabled={busy}
@@ -329,7 +513,7 @@
         >
       </div>
     {/each}
-  {:else if tab === 4}
+  {:else if tab === 5}
     <section aria-label="Skin Studio hakkında" class="about">
       <div class="line">
         <Logo size={44} />
@@ -643,5 +827,41 @@
     background: var(--surface-2);
     border-radius: 8px;
     padding: 8px 10px;
+  }
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .card h3 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .card h3 :global(svg) {
+    color: var(--accent);
+  }
+  .stack-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card input[type="file"] {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .field-select {
+    flex: 1 1 120px;
+    min-width: 120px;
+    display: flex;
+  }
+  .card small {
+    margin-top: 6px;
   }
 </style>

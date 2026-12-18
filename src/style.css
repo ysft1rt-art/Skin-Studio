@@ -1299,3 +1299,36 @@ canvas.painting, canvas.painting:active { cursor: crosshair; touch-action: none;
   .brushes { left: 4px; max-height: 65%; overflow: auto; }
   .brushes > * { flex-shrink: 0; }
 }
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 16, 30, 0.56);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 36px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 2px dashed var(--accent);
+  color: var(--text);
+  box-shadow: var(--float-shadow);
+}
+.drop-card :global(svg) {
+  color: var(--accent);
+}
+.drop-card strong {
+  font-size: 16px;
+}
+.drop-card span {
+  font-size: 12px;
+  color: var(--text-soft);
+}

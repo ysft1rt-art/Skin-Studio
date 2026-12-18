@@ -34,6 +34,8 @@
     Sun,
     Moon,
     Monitor,
+    Plus,
+    Upload,
   } from "@lucide/svelte";
   import Sheets from "./Sheets.svelte";
   import Logo from "./Logo.svelte";
@@ -393,6 +395,80 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
+  }
+
+  let dragDepth = 0;
+  let draggingFile = false;
+
+  function hasFiles(e: DragEvent) {
+    return Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  }
+
+  function onDragEnter(e: DragEvent) {
+    if (mini || !hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    draggingFile = true;
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (mini || !hasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (mini || !draggingFile) return;
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) draggingFile = false;
+  }
+
+  async function onDrop(e: DragEvent) {
+    if (mini) return;
+    const files = e.dataTransfer?.files;
+    dragDepth = 0;
+    draggingFile = false;
+    if (!files?.length) return;
+    e.preventDefault();
+    const file = files[0];
+    if (!/\.png$/i.test(file.name)) {
+      tell("Yalnızca .png skin dosyası bırakılabilir");
+      return;
+    }
+    if (file.size > 1048576) {
+      tell("PNG dosyası 1 MB sınırını aşıyor");
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    try {
+      const png = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const str = String(reader.result ?? "");
+          const comma = str.indexOf(",");
+          resolve(comma >= 0 ? str.slice(comma + 1) : str);
+        };
+        reader.onerror = () => reject(Error("Dosya okunamadı"));
+        reader.readAsDataURL(file);
+      });
+      const finalName =
+        file.name.replace(/\.png$/i, "").trim().slice(0, 60) ||
+        "İçe aktarılan";
+      const created: Meta = await api("/api", {
+        cmd: "import_png",
+        name: finalName,
+        model: m?.model ?? "classic",
+        png,
+      });
+      await refresh(created.id);
+      tell(`İçe aktarıldı: ${created.name}`);
+    } catch (error) {
+      tell(error instanceof Error ? error.message : "PNG içe aktarılamadı");
+    } finally {
+      busy = false;
+    }
   }
 
   async function copyColor(hexCode: string) {
@@ -843,7 +919,14 @@
   });
 </script>
 
-<svelte:window on:keydown={key} on:click={handleWindowClick} />
+<svelte:window
+  on:keydown={key}
+  on:click={handleWindowClick}
+  on:dragenter={onDragEnter}
+  on:dragover={onDragOver}
+  on:dragleave={onDragLeave}
+  on:drop={onDrop}
+/>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header
@@ -876,6 +959,13 @@
     disabled={!projects.length}
     change={(id) => load(id, true)}
   />
+  {#if !mini}
+    <button
+      title="Yeni proje veya içe aktar"
+      aria-label="Yeni proje veya içe aktar"
+      on:click={() => projectsPanel.openNew()}><Plus size={16} /></button
+    >
+  {/if}
   <div class="spacer"></div>
   {#if !mini}
     <Projects
@@ -1034,7 +1124,13 @@
 <main class:full class:mini>
   {#if !mini}
     <aside class="left">
-      <Sheets {stack} bind:selected />
+      <Sheets
+        {stack}
+        bind:selected
+        {busy}
+        disabled={!m || comparing}
+        onAction={(op) => edit({ cmd: "sheet", op })}
+      />
       <hr />
       <h2>
         Parçalar
@@ -1343,4 +1439,13 @@
   {#if m}<Check size={14} /> Sürüm {m.revision}{/if}
 </footer>
 
+{#if draggingFile}
+  <div class="drop-overlay" role="status" aria-live="polite">
+    <div class="drop-card">
+      <Upload size={28} />
+      <strong>PNG skin dosyasını bırak</strong>
+      <span>64×64 veya 64×32 · yeni proje olarak içe aktarılır</span>
+    </div>
+  </div>
+{/if}
 {#if msg}<div class="toast" role="status">{msg}</div>{/if}
