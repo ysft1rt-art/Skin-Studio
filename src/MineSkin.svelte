@@ -234,6 +234,58 @@
         </div>
       {/if}
 
+      {#if result.commands?.citizens || result.commands?.taterzens || result.commands?.skinsRestorer}
+        <div class="res-divider">Eklenti komutları</div>
+
+        {#if result.commands.citizens}
+          <div class="res-row">
+            <span class="res-label">Citizens</span>
+            <code class="res-val">{result.commands.citizens}</code>
+            <button
+              type="button"
+              class="mini-btn"
+              title="Citizens komutunu kopyala"
+              on:click={() =>
+                copy(result!.commands.citizens, "Citizens komutu")}
+            >
+              <Copy size={13} />
+            </button>
+          </div>
+        {/if}
+
+        {#if result.commands.taterzens}
+          <div class="res-row">
+            <span class="res-label">Taterzens</span>
+            <code class="res-val">{result.commands.taterzens}</code>
+            <button
+              type="button"
+              class="mini-btn"
+              title="Taterzens komutunu kopyala"
+              on:click={() =>
+                copy(result!.commands.taterzens, "Taterzens komutu")}
+            >
+              <Copy size={13} />
+            </button>
+          </div>
+        {/if}
+
+        {#if result.commands.skinsRestorer}
+          <div class="res-row">
+            <span class="res-label">SkinsRestorer</span>
+            <code class="res-val">{result.commands.skinsRestorer}</code>
+            <button
+              type="button"
+              class="mini-btn"
+              title="SkinsRestorer komutunu kopyala"
+              on:click={() =>
+                copy(result!.commands.skinsRestorer, "SkinsRestorer komutu")}
+            >
+              <Copy size={13} />
+            </button>
+          </div>
+        {/if}
+      {/if}
+
       {#if result.value || result.signature}
         <div class="copy-strip">
           {#if result.value}
@@ -264,6 +316,7 @@
                     textureUrl: result!.textureUrl,
                     value: result!.value,
                     signature: result!.signature,
+                    commands: result!.commands,
                   },
                   null,
                   2,
@@ -298,7 +351,7 @@
   }
   dialog {
     white-space: normal;
-    width: min(480px, 94vw);
+    width: min(520px, 94vw);
     max-height: 92dvh;
     padding: 22px;
     scrollbar-width: thin;
@@ -411,11 +464,18 @@
     gap: 6px;
     min-width: 0;
   }
+  .res-divider {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
+  }
   .res-label {
     font-size: 11px;
     color: var(--muted);
     flex-shrink: 0;
-    width: 72px;
+    width: 88px;
   }
   .res-val {
     flex: 1;

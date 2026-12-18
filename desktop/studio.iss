@@ -1,7 +1,7 @@
 [Setup]
 AppId={{DC6B0D9C-242D-4CF6-81EB-2EF01E893882}
 AppName=Skin Studio
-AppVersion=0.7.0
+AppVersion=0.7.1
 AppPublisher=Skin Studio
 DefaultDirName={localappdata}\Programs\Skin Studio
 DefaultGroupName=Skin Studio
@@ -11,7 +11,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 OutputDir=..\release
-OutputBaseFilename=Skin-Studio-0.7.0-Setup
+OutputBaseFilename=Skin-Studio-0.7.1-Setup
 SetupIconFile=studio.ico
 UninstallDisplayIcon={app}\Skin Studio.exe
 Compression=lzma2/fast

@@ -15,6 +15,12 @@ export type MineSkinUploadOptions = {
   maxPolls?: number;
 };
 
+export type MineSkinCommands = {
+  citizens: string;
+  taterzens: string;
+  skinsRestorer: string;
+};
+
 export type MineSkinResult = {
   uuid: string;
   shortId: string;
@@ -27,6 +33,7 @@ export type MineSkinResult = {
   value: string;
   signature: string;
   duplicate: boolean;
+  commands: MineSkinCommands;
 };
 
 type RawError = { code?: string; message?: string };
@@ -91,6 +98,18 @@ function parseError(status: number, body: RawResponse | null): string {
   return `MineSkin API hatası (${status})`;
 }
 
+export function buildMineSkinCommands(url: string): MineSkinCommands {
+  const target = url.trim();
+  if (!target) {
+    return { citizens: "", taterzens: "", skinsRestorer: "" };
+  }
+  return {
+    citizens: `/npc skin --url ${target}`,
+    taterzens: `/npc edit skin ${target}`,
+    skinsRestorer: `/skin url ${target}`,
+  };
+}
+
 function normalizeSkin(
   skin: RawSkin,
   fallbackName: string,
@@ -117,6 +136,7 @@ function normalizeSkin(
     skin.variant === "slim" || skin.variant === "classic"
       ? skin.variant
       : fallbackVariant;
+  const commands = buildMineSkinCommands(shortUrl || pageUrl || textureUrl);
   return {
     uuid,
     shortId,
@@ -129,6 +149,7 @@ function normalizeSkin(
     value,
     signature,
     duplicate: Boolean(skin.duplicate),
+    commands,
   };
 }
 

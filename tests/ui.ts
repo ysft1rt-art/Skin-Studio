@@ -285,7 +285,18 @@ try {
     .locator("dialog[open]")
     .getByRole("button", { name: "MineSkin'e yükle" })
     .click();
-  await page.getByText("https://minesk.in/demo99").waitFor();
+  await uploadDialog
+    .getByText("https://minesk.in/demo99", { exact: true })
+    .waitFor();
+  await uploadDialog
+    .getByText("/npc skin --url https://minesk.in/demo99", { exact: true })
+    .waitFor();
+  await uploadDialog
+    .getByText("/npc edit skin https://minesk.in/demo99", { exact: true })
+    .waitFor();
+  await uploadDialog
+    .getByText("/skin url https://minesk.in/demo99", { exact: true })
+    .waitFor();
   await page.screenshot({ path: "test-output/mineskin.png" });
   await btn("MineSkin penceresini kapat").click();
 

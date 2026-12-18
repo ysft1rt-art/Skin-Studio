@@ -87,6 +87,11 @@ test("MineSkin immediate 200 upload sends multipart fields and headers", async (
       assert.equal(res.signature, "SIG456");
       assert.equal(res.variant, "slim");
       assert.equal(res.visibility, "unlisted");
+      assert.deepEqual(res.commands, {
+        citizens: "/npc skin --url https://minesk.in/ms123",
+        taterzens: "/npc edit skin https://minesk.in/ms123",
+        skinsRestorer: "/skin url https://minesk.in/ms123",
+      });
     },
   );
 });
@@ -150,6 +155,14 @@ test("MineSkin queued 202 response polls until completed", async () => {
       assert.equal(res.visibility, "public");
       assert.equal(res.value, "V2");
       assert.equal(res.signature, "S2");
+      assert.deepEqual(res.commands, {
+        citizens:
+          "/npc skin --url https://mineskin.org/skins/11112222333344445555666677778888",
+        taterzens:
+          "/npc edit skin https://mineskin.org/skins/11112222333344445555666677778888",
+        skinsRestorer:
+          "/skin url https://mineskin.org/skins/11112222333344445555666677778888",
+      });
     },
   );
 });
