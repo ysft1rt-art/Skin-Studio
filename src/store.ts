@@ -16,6 +16,8 @@ import { PNG } from "pngjs";
 import {
   empty,
   inspect,
+  each,
+  surfaces,
   offset,
   quantizeOuterAlpha,
   rect,
@@ -436,6 +438,62 @@ export function useAsset(
       action: "layers",
       stack: [...s.stack, layer],
     });
+  });
+}
+// Corrections live on a removable top sheet. Never invent missing colors.
+export function repair(id: number, revision?: number) {
+  return atomic(() => {
+    const s = get(id);
+    if (revision !== undefined && revision !== s.revision)
+      throw Error("Sürüm değişti");
+    const previous = previousPixels(id);
+    const pixels = empty(),
+      cut: number[] = [];
+    let restored = 0,
+      rounded = 0;
+    for (const r of surfaces(s.model)) {
+      if (s.locks.includes(r.part)) continue;
+      each(r, (i) => {
+        const alpha = s.pixels[i + 3];
+        if (alpha === 255) return;
+        if (r.layer === "base") {
+          if (previous?.[i + 3] === 255) {
+            pixels.set(previous.subarray(i, i + 4), i);
+            restored++;
+          }
+        } else if (alpha > 0) {
+          if (alpha < 128) cut.push(i);
+          else {
+            pixels.set(s.pixels.subarray(i, i + 4), i);
+            pixels[i + 3] = 255;
+          }
+          rounded++;
+        }
+      });
+    }
+    if (restored + rounded > 0)
+      update(id, s.revision, {
+        action: "layers",
+        stack: [
+          ...s.stack,
+          {
+            name: "Otomatik düzeltme",
+            visible: true,
+            opacity: 100,
+            key: Math.max(...s.stack.map((l) => l.key)) + 1,
+            pixels,
+            cut,
+          },
+        ],
+      });
+    const next = get(id);
+    return {
+      id,
+      revision: next.revision,
+      restored,
+      rounded,
+      ...inspect(next.model, next.pixels),
+    };
   });
 }
 export function previousPixels(id: number): Pixels | null {

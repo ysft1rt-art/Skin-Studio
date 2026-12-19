@@ -248,4 +248,10 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
   });
   assert.equal((await call("inspect_skin", { id })).valid, false);
   await call("export_skin", { id, revision: 7 }, b, true);
+  const fixed = await call("repair_skin", { id, revision: 7 });
+  assert.equal(fixed.restored, 64);
+  assert.ok(fixed.valid);
+  assert.equal((await call("repair_skin", { id })).revision, 8);
+  await call("history", { id, action: "undo" });
+  assert.equal((await call("inspect_skin", { id })).valid, false);
 });

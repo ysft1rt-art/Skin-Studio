@@ -13,7 +13,10 @@ for (const model of ["classic", "slim"] as const)
       const designs = new Set<string>();
       for (const r of options) {
         const p = characterPixels(model, r);
-        assert.ok(inspect(model, p).valid);
+        const info = inspect(model, p);
+        assert.ok(info.valid);
+        assert.deepEqual(info.errors, []);
+        assert.ok(!info.warnings.some((m) => m.includes("Renk sayısı")));
         const encoded = Buffer.from(p).toString("base64");
         assert.ok(!designs.has(encoded), JSON.stringify(r));
         designs.add(encoded);

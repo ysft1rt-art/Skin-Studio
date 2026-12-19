@@ -47,7 +47,10 @@ export const faceGroups = {
 } as const;
 export type FaceGroup = keyof typeof faceGroups;
 export type FaceTarget = Face | FaceGroup | Face[];
-export function resolveFaces(target: FaceTarget | undefined, fallback: FaceGroup = "sides"): Face[] {
+export function resolveFaces(
+  target: FaceTarget | undefined,
+  fallback: FaceGroup = "sides",
+): Face[] {
   if (!target) return [...faceGroups[fallback]];
   if (Array.isArray(target)) return [...new Set(target)];
   if (target in faceGroups) return [...faceGroups[target as FaceGroup]];
@@ -134,7 +137,11 @@ export function each(r: Rect, fn: (i: number, x: number, y: number) => void) {
  * Snap semi-transparent outer-layer pixels to clean 0 or 255 alpha so skins
  * render cleanly in vanilla Minecraft Java (which alpha-tests overlay layers).
  */
-export function quantizeOuterAlpha(model: Model, p: Pixels, threshold = 128): Pixels {
+export function quantizeOuterAlpha(
+  model: Model,
+  p: Pixels,
+  threshold = 128,
+): Pixels {
   const out = p.slice();
   for (const r of surfaces(model)) {
     if (r.layer !== "outer") continue;
@@ -152,14 +159,14 @@ export function quantizeOuterAlpha(model: Model, p: Pixels, threshold = 128): Pi
   return out;
 }
 
-export function audit(model: Model, p: Pixels): string[] {
+function quality(model: Model, p: Pixels) {
+  const suggestions: string[] = [];
   const warnings: string[] = [];
   let semiOuter = 0;
   let blankFaces = 0;
   let nonBlankBasePixels = 0;
   const blankFaceNames: string[] = [];
   const flatMajorFaces: string[] = [];
-  const allColors = new Set<string>();
 
   for (const r of surfaces(model)) {
     const faceColors = new Set<string>();
@@ -171,7 +178,7 @@ export function audit(model: Model, p: Pixels): string[] {
       if (r.layer === "outer" && a > 0 && a < 255) semiOuter++;
       if (a > 0) {
         const c = hex(p, i);
-        allColors.add(c);
+
         faceColors.add(c);
         if (r.layer === "base") {
           if (c === "#dad6f6") blankCount++;
@@ -206,13 +213,17 @@ export function audit(model: Model, p: Pixels): string[] {
     );
   }
   if (flatMajorFaces.length > 0) {
-    warnings.push(
+    suggestions.push(
       `Tek renk/gölgesiz ana yüzler: ${flatMajorFaces.join(", ")} (autoShade veya doku efekti uygula).`,
     );
   }
 
   // Check if head outer layer occludes eyes (x in 1,2,5,6; y in 4,5)
-  const headOuterFront = rect(model, { part: "head", face: "front", layer: "outer" });
+  const headOuterFront = rect(model, {
+    part: "head",
+    face: "front",
+    layer: "outer",
+  });
   let coveredEyePx = 0;
   for (const y of [4, 5]) {
     for (const x of [1, 2, 5, 6]) {
@@ -222,12 +233,6 @@ export function audit(model: Model, p: Pixels): string[] {
   if (coveredEyePx >= 6) {
     warnings.push(
       `head.front dış katmanı göz alanının ${coveredEyePx}/8 pikselini kapatıyor (saç perçemini veya aksesuarı kontrol et).`,
-    );
-  }
-
-  if (allColors.size > 96) {
-    warnings.push(
-      `Renk sayısı yüksek (${allColors.size}). Efektin aynı alana iki kez uygulanmadığından emin ol.`,
     );
   }
 
@@ -242,17 +247,24 @@ export function audit(model: Model, p: Pixels): string[] {
     const fR = offset(bodyFront, bodyFront.w - 1, y);
     const lEdge = offset(bodyLeft, 0, y);
     const dist = (a: number, b: number) =>
-      Math.abs(p[a] - p[b]) + Math.abs(p[a + 1] - p[b + 1]) + Math.abs(p[a + 2] - p[b + 2]);
+      Math.abs(p[a] - p[b]) +
+      Math.abs(p[a + 1] - p[b + 1]) +
+      Math.abs(p[a + 2] - p[b + 2]);
     if (p[fL + 3] && p[rEdge + 3] && dist(fL, rEdge) > 190) seamJumps++;
     if (p[fR + 3] && p[lEdge + 3] && dist(fR, lEdge) > 190) seamJumps++;
   }
   if (seamJumps >= 6 && nonBlankBasePixels > 32) {
-    warnings.push(
+    suggestions.push(
       `Gövde ön ve yan yüz kenarlarında sert renk geçişi (${seamJumps} satır). Yaka/kemer/kıyafet bandını yan yüzlere taşı.`,
     );
   }
 
-  return warnings;
+  return { warnings, suggestions };
+}
+// Keep the original flat list for existing callers.
+export function audit(model: Model, p: Pixels) {
+  const { warnings, suggestions } = quality(model, p);
+  return [...warnings, ...suggestions];
 }
 
 export function inspect(model: Model, p: Pixels) {
@@ -275,7 +287,12 @@ export function inspect(model: Model, p: Pixels) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 32)
       .map(([color, count]) => ({ color, count })),
-    warnings: audit(model, p),
+    errors: Object.entries(holes).map(([part, count]) => ({
+      code: "nonOpaqueBase",
+      part,
+      count,
+    })),
+    ...quality(model, p),
   };
 }
 
@@ -448,7 +465,9 @@ export function expandSymmetry(model: Model, ops: Op[]): Op[] {
         break;
       }
       case "copy_face": {
-        const srcOther = o.fromPart ? symmetricPart(o.fromPart) ?? o.fromPart : other;
+        const srcOther = o.fromPart
+          ? (symmetricPart(o.fromPart) ?? o.fromPart)
+          : other;
         out.push({
           ...o,
           part: other,
@@ -525,7 +544,12 @@ export function apply(
   const list = symmetry ? expandSymmetry(model, ops) : ops;
   const p = src.slice();
   for (const o of list) {
-    if (o.op === "fill" || o.op === "replace" || o.op === "rect" || o.op === "band") {
+    if (
+      o.op === "fill" ||
+      o.op === "replace" ||
+      o.op === "rect" ||
+      o.op === "band"
+    ) {
       const targetParts = resolveParts(o.part);
       const targetFaces = resolveFaces(
         o.face,
