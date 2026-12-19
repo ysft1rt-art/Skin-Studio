@@ -39,6 +39,7 @@ import {
   render,
   renderAngles,
   renderContactSheet,
+  sideBySide,
   contactPresetTiles,
   drawHeadGrid,
   ORTHO_HEAD_VIEWS,
@@ -50,7 +51,7 @@ const SERVER_INSTRUCTIONS = [
   "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
   "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. Use edit_character to patch a generated character. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
-  "Real-life person photo workflow: 1) Call analyze_reference on the local PNG/JPEG photo to extract calibrated hexes & 5-tone hue-shifted ramps (no hex guessing). 2) Build the full person in 1 compose_skin call using action:'human' + custom paint details, with preset:'likeness' or 'overview' (includes 0..7 head pixel grid). 3) Fix any reported inspect warnings or likeness details in 1 polish pass (use quantizeOuterAlpha:true if semi-transparent outer pixels appear). 4) Call export_skin.",
+  "Use generate_skin(reference:absolutePath) to compare a local portrait with a first draft, then edit_character to override guesses. For specific color regions use analyze_reference.",
   "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Errors block export. Review warnings visually, skip optional suggestions. repair_skin can recover holes and round outer alpha.",
 ].join("\n");
 
@@ -123,10 +124,12 @@ server.registerTool(
   "generate_skin",
   {
     description:
-      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Colors are #RRGGBB. Set export:true for a finished PNG.",
+      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Pass reference as absolute PNG/JPEG path for local portrait matching with comparison. Explicit settings override guesses. Colors are #RRGGBB. Set export:true for a finished PNG.",
     inputSchema: {
       name,
       model: model.optional(),
+      reference: z.string().min(1).max(1024).optional(),
+      regions: z.array(referenceRegion).min(1).max(12).optional(),
       ...recipeFields,
       render: z.boolean().optional(),
       export: z.boolean().optional(),
@@ -139,8 +142,14 @@ server.registerTool(
         model = "classic",
         render: preview = true,
         export: save,
-        ...recipe
+        reference,
+        regions,
+        ...fields
       } = a;
+      const ref = reference
+        ? analyzeReferencePhoto(reference, regions)
+        : undefined;
+      const recipe = { ...ref?.meta.match, ...fields };
       const { pixels, stack, pos, ...m } = db.generate(name, model, recipe);
       const { valid, warnings, errors, suggestions } = inspect(model, pixels);
       const path = save ? db.save(m.id, m.revision) : undefined;
@@ -151,10 +160,12 @@ server.registerTool(
         errors,
         suggestions,
         path,
+        portrait: ref ? { confidence: ref.meta.confidence, recipe } : undefined,
         layers: Object.fromEntries(stack.map((l) => [l.slot!, l.key])),
       };
       if (!preview) return result(meta);
-      const sheet = renderContactSheet(model, pixels);
+      const view = renderContactSheet(model, pixels);
+      const sheet = ref ? sideBySide(ref.preview, view) : view;
       return {
         content: [
           text(meta),

@@ -33,7 +33,11 @@ test("color engine performs hue-shifting and generates 5-tone ramps", () => {
   const skinBase = [218, 162, 130] as const;
   const skinShadow = shiftTone(skinBase, -0.25, "skin");
   const [, baseS, baseL] = rgbToHsl(skinBase[0], skinBase[1], skinBase[2]);
-  const [, shadS, shadL] = rgbToHsl(skinShadow[0], skinShadow[1], skinShadow[2]);
+  const [, shadS, shadL] = rgbToHsl(
+    skinShadow[0],
+    skinShadow[1],
+    skinShadow[2],
+  );
   assert.ok(shadL < baseL, "shadow must be darker");
   assert.ok(shadS >= baseS, "skin shadow should not wash out to grey");
 
@@ -88,29 +92,38 @@ test("new ops: multi-face fill/replace, rect, band, copy_face and symmetry", () 
     assert.equal(hex(edited, offset(r, r.w - 1, 11)), "#221c18");
   }
   // Symmetry mirrored rightArm rect (x=0..1) onto leftArm (x=2..3)
-  const la = rect("classic", { part: "leftArm", face: "front", layer: "outer" });
+  const la = rect("classic", {
+    part: "leftArm",
+    face: "front",
+    layer: "outer",
+  });
   assert.equal(hex(edited, offset(la, 2, 2)), "#ff5500");
   assert.equal(hex(edited, offset(la, 3, 4)), "#ff5500");
   assert.equal(edited[offset(la, 0, 2) + 3], 0);
 
   // copy_face mirrors head front to head back
-  const headEdited = apply("classic", edited, [], [
-    {
-      op: "pixels",
-      part: "head",
-      face: "front",
-      layer: "base",
-      points: [{ x: 1, y: 2, color: "#112233" }],
-    },
-    {
-      op: "copy_face",
-      part: "head",
-      face: "back",
-      layer: "base",
-      fromFace: "front",
-      mirror: true,
-    },
-  ]);
+  const headEdited = apply(
+    "classic",
+    edited,
+    [],
+    [
+      {
+        op: "pixels",
+        part: "head",
+        face: "front",
+        layer: "base",
+        points: [{ x: 1, y: 2, color: "#112233" }],
+      },
+      {
+        op: "copy_face",
+        part: "head",
+        face: "back",
+        layer: "base",
+        fromFace: "front",
+        mirror: true,
+      },
+    ],
+  );
   const hb = rect("classic", { part: "head", face: "back", layer: "base" });
   assert.equal(hex(headEdited, offset(hb, 6, 2)), "#112233");
 });
@@ -176,7 +189,9 @@ test("humanPixels generates complete gap-free shaded skins across classic & slim
       }
       // No blank remnants and no semi-transparent outer pixels
       assert.ok(
-        !info.warnings.some((w) => w.includes("#dad6f6") || w.includes("yarı saydam")),
+        !info.warnings.some(
+          (w) => w.includes("#dad6f6") || w.includes("yarı saydam"),
+        ),
         `Unexpected warning: ${info.warnings.join("; ")}`,
       );
     }
@@ -186,10 +201,27 @@ test("humanPixels generates complete gap-free shaded skins across classic & slim
 test("audit linter catches quality issues and quantizeOuterAlpha cleans semi-alpha", () => {
   const blank = preset("classic", true);
   // Paint just head front -> triggers blank remnant warning + flat face warning
-  const partial = apply("classic", blank, [], [
-    { op: "fill", part: "head", face: "front", layer: "base", color: "#e0ac8c" },
-    { op: "fill", part: "head", face: "front", layer: "outer", color: "#22222280" },
-  ]);
+  const partial = apply(
+    "classic",
+    blank,
+    [],
+    [
+      {
+        op: "fill",
+        part: "head",
+        face: "front",
+        layer: "base",
+        color: "#e0ac8c",
+      },
+      {
+        op: "fill",
+        part: "head",
+        face: "front",
+        layer: "outer",
+        color: "#22222280",
+      },
+    ],
+  );
   const warns = audit("classic", partial);
   assert.ok(warns.some((w) => w.includes("yarı saydam")));
   assert.ok(warns.some((w) => w.includes("#dad6f6")));
@@ -208,7 +240,13 @@ test("readPartCompact encodes all faces cleanly and assets honor secondary/accen
   assert.equal(compact.faces.base.front.rows[0].length, 8);
   assert.ok(Object.keys(compact.palette).length > 3);
 
-  const suitCustom = assetPixels("classic", "suit", "#1c2541", "#f0f4f8", "#00b4d8");
+  const suitCustom = assetPixels(
+    "classic",
+    "suit",
+    "#1c2541",
+    "#f0f4f8",
+    "#00b4d8",
+  );
   const bf = rect("classic", { part: "body", face: "front", layer: "base" });
   assert.notEqual(
     hex(suitCustom, offset(bf, 3, 2)),
@@ -216,9 +254,20 @@ test("readPartCompact encodes all faces cleanly and assets honor secondary/accen
   );
 
   // Slim autoShade should not crush slim arms darker than classic dramatically
-  const slimSolid = apply("slim", preset("slim", true), [], [
-    { op: "fill", part: "arms", face: "all", layer: "base", color: "#6080a0" },
-  ]);
+  const slimSolid = apply(
+    "slim",
+    preset("slim", true),
+    [],
+    [
+      {
+        op: "fill",
+        part: "arms",
+        face: "all",
+        layer: "base",
+        color: "#6080a0",
+      },
+    ],
+  );
   const shaded = effect("slim", slimSolid, {
     part: "rightArm",
     layer: "base",
@@ -227,16 +276,31 @@ test("readPartCompact encodes all faces cleanly and assets honor secondary/accen
   });
   const ra = rect("slim", { part: "rightArm", face: "front", layer: "base" });
   const centerIdx = offset(ra, 1, 5);
-  assert.ok(shaded[centerIdx] > 60, "slim arm center should remain brightly legible");
+  assert.ok(
+    shaded[centerIdx] > 60,
+    "slim arm center should remain brightly legible",
+  );
 });
 
 test("renderContactSheet supports 3x2 overview, likeness with pixel grid, and neutral backdrop", () => {
   const p = humanPixels("classic", { skinTone: "#d9a484" });
-  const overview = renderContactSheet("classic", p, contactPresetTiles("overview"), false, "neutral");
+  const overview = renderContactSheet(
+    "classic",
+    p,
+    contactPresetTiles("overview"),
+    false,
+    "neutral",
+  );
   assert.equal(overview.width, 3 * 240 + 4 * 8);
   assert.equal(overview.height, 2 * 290 + 3 * 8);
 
-  const likeness = renderContactSheet("classic", p, contactPresetTiles("likeness"), false, "light");
+  const likeness = renderContactSheet(
+    "classic",
+    p,
+    contactPresetTiles("likeness"),
+    false,
+    "light",
+  );
   assert.equal(likeness.width, 3 * 240 + 4 * 8);
   assert.equal(likeness.height, 2 * 290 + 3 * 8);
 });
@@ -285,6 +349,15 @@ test("analyzeReferencePhoto extracts calibrated colors, ramps and grid preview f
     { label: "skin", x: 0.35, y: 0.3, w: 0.3, h: 0.2, mode: "skin" },
     { label: "shirt", x: 0.25, y: 0.65, w: 0.5, h: 0.25, mode: "standard" },
   ]);
+  assert.equal(
+    res.meta.match.hairColor,
+    res.meta.sampledRegions[0].calibratedHex,
+  );
+  assert.equal(
+    res.meta.match.topColor,
+    res.meta.sampledRegions[2].calibratedHex,
+  );
+  assert.notEqual(res.meta.confidence, "fallback");
   assert.equal(res.meta.width, W);
   assert.equal(res.meta.height, H);
   assert.equal(res.meta.sampledRegions.length, 3);
@@ -337,7 +410,11 @@ test("MCP end-to-end: one-shot compose_skin create+human, read_part, analyze_ref
             },
             top: { style: "hoodie", color: "#2f4f4f", accentColor: "#e6e2d8" },
             bottom: { style: "jeans", color: "#283854" },
-            footwear: { style: "sneakers", color: "#222429", soleColor: "#f0eee8" },
+            footwear: {
+              style: "sneakers",
+              color: "#222429",
+              soleColor: "#f0eee8",
+            },
           },
         },
         {
@@ -358,7 +435,11 @@ test("MCP end-to-end: one-shot compose_skin create+human, read_part, analyze_ref
     },
   });
   assert.ok(!composed.isError, JSON.stringify(composed));
-  const cContent = composed.content as { type: string; text?: string; data?: string }[];
+  const cContent = composed.content as {
+    type: string;
+    text?: string;
+    data?: string;
+  }[];
   const cMeta = JSON.parse(cContent[0].text!);
   assert.equal(cMeta.valid, true);
   assert.equal(cMeta.model, "slim");
@@ -396,6 +477,13 @@ test("MCP end-to-end: one-shot compose_skin create+human, read_part, analyze_ref
   assert.equal(refContent.length, 2);
   assert.equal(refContent[1].type, "image");
 
+  const portrait = await client.callTool({
+    name: "generate_skin",
+    arguments: { name: "Portrait", reference: photoPath, hair: "buzz" },
+  });
+  const items = portrait.content as { text: string; data: string }[];
+  assert.equal(JSON.parse(items[0].text).portrait.recipe.hair, "buzz");
+  assert.ok(PNG.sync.read(Buffer.from(items[1].data, "base64")).width > 752);
   // from_person_photo prompt exists
   const prompt = await client.getPrompt({
     name: "from_person_photo",

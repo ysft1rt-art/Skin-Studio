@@ -356,7 +356,9 @@ export function drawHeadGrid(
   }
 }
 
-export function contactPresetTiles(preset: ContactPreset = "overview"): ContactTile[] {
+export function contactPresetTiles(
+  preset: ContactPreset = "overview",
+): ContactTile[] {
   if (preset === "likeness") {
     return [
       { view: "front", focus: "head", grid: true, label: "HEAD FRONT" },
@@ -387,7 +389,12 @@ export function contactPresetTiles(preset: ContactPreset = "overview"): ContactT
 
 const BACKDROPS: Record<
   Backdrop,
-  { frame: [number, number, number]; cell: [number, number, number]; text: [number, number, number]; lightText: boolean }
+  {
+    frame: [number, number, number];
+    cell: [number, number, number];
+    text: [number, number, number];
+    lightText: boolean;
+  }
 > = {
   neutral: {
     frame: [76, 84, 102],
@@ -418,6 +425,23 @@ export const ORTHO_HEAD_VIEWS = new Set<ViewKey>([
   "bottom",
 ]);
 
+type Preview = { data: Uint8ClampedArray; width: number; height: number };
+export function sideBySide(...items: Preview[]): Preview {
+  const width = items.reduce((s, item) => s + item.width, 0),
+    height = Math.max(...items.map((i) => i.height));
+  const data = new Uint8ClampedArray(width * height * 4);
+  let x = 0;
+  for (const im of items) {
+    const y0 = Math.floor((height - im.height) / 2);
+    for (let y = 0; y < im.height; y++)
+      data.set(
+        im.data.subarray(y * im.width * 4, (y + 1) * im.width * 4),
+        ((y + y0) * width + x) * 4,
+      );
+    x += im.width;
+  }
+  return { width, height, data };
+}
 export function renderContactSheet(
   model: Model,
   p: Pixels,
@@ -470,8 +494,7 @@ export function renderContactSheet(
       drawHeadGrid(out, width, height, ox, oy, cellW, cellH, theme.lightText);
     }
     const label =
-      tile.label ??
-      (tile.focus ? `${tile.focus} ${tile.view}` : tile.view);
+      tile.label ?? (tile.focus ? `${tile.focus} ${tile.view}` : tile.view);
     drawText(out, width, height, ox + 8, oy + 6, label, theme.text, 2);
   });
   return { data: out, width, height };
