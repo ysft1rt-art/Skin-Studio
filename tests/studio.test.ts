@@ -118,6 +118,11 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
       ? null
       : { ...JSON.parse(content[0].text), images: content.slice(1) };
   }
+  const alternatives = await call("preview_variants", { eyes: "#6ebbec" });
+  assert.equal(Object.keys(alternatives.recipes).length, 4);
+  assert.equal(alternatives.recipes.B.eyes, "#6ebbec");
+  assert.equal(alternatives.images.length, 1);
+  assert.equal((await call("list_projects", {})).projects.length, 0);
   const generated = await call("generate_skin", {
     name: "Shadow",
     hair: "messy_black",

@@ -1,3 +1,4 @@
+import { variants, characterPixels } from "./character.ts";
 import { recipeFields } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -118,6 +119,41 @@ server.registerTool(
       "List local skins, ids, locks and current revisions. Also returns the import directory.",
   },
   async () => result({ projects: db.list(), imports: db.input }),
+);
+
+server.registerTool(
+  "preview_variants",
+  {
+    description:
+      "Compare 2-4 looks A-D without creating projects. Top-level settings are shared, options override them per look. Omit options for four styles. Mix any returned recipe fields in generate_skin.",
+    inputSchema: {
+      model: model.optional(),
+      ...recipeFields,
+      options: z.array(z.object(recipeFields)).min(2).max(4).optional(),
+    },
+  },
+  async (a) =>
+    withActivity("preview_variants", () => {
+      const { model = "classic", options, ...shared } = a;
+      const recipes = variants(shared, options);
+      const tiles = recipes.map((r, i) =>
+        renderContactSheet(model, characterPixels(model, r), [
+          { view: "threeQuarter", label: String.fromCharCode(65 + i) },
+        ]),
+      );
+      const sheet = sideBySide(...tiles);
+      return {
+        content: [
+          text({
+            model,
+            recipes: Object.fromEntries(
+              recipes.map((r, i) => [String.fromCharCode(65 + i), r]),
+            ),
+          }),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(

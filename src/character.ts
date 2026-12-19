@@ -89,6 +89,29 @@ export type Recipe = {
   detail?: "simple" | "high";
   shading?: "soft" | "bold" | "flat";
 };
+export function variants(common: Recipe = {}, options?: Recipe[]): Recipe[] {
+  const presets: Recipe[] = [
+    {
+      style: "dark_streetwear",
+      hair: "shag_messy",
+      accessories: ["chain", "headphones"],
+    },
+    {
+      style: "cyberpunk",
+      hair: "taper_spikes",
+      accessories: ["robot", "zipper"],
+    },
+    {
+      style: "gothic",
+      hair: "long_straight",
+      accessories: ["horns", "earring"],
+    },
+    { style: "minimal", hair: "buzz", accessories: ["pocket"] },
+  ];
+  return options
+    ? options.map((o) => ({ ...common, ...o }))
+    : presets.map((p) => ({ ...p, ...common }));
+}
 export function characterSpec(r: Recipe): HumanSpec {
   const [cloth, trim, denim, top, hair, shoes] = looks[r.style ?? "casual"];
   const accent = r.accent ?? trim;
