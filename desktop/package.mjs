@@ -77,7 +77,7 @@ const registry = join(
 );
 for (const r of readdirSync(registry)) {
   for (const [, name, v] of readFileSync("desktop/Cargo.lock", "utf8").matchAll(
-    /name = "([^"]+)"\nversion = "([^"]+)"/g,
+    /name = "([^"]+)"\r?\nversion = "([^"]+)"/g,
   )) {
     const d = join(registry, r, name + "-" + v);
     if (existsSync(d)) pkgs.add(d);
