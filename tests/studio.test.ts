@@ -132,6 +132,58 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
       generated.path.endsWith(".png") &&
       generated.images.length === 1,
   );
+  const point = { part: "head", face: "front", layer: "outer", x: 0, y: 0 };
+  const { part, face, layer } = point;
+  await call("apply_operations", {
+    id: generated.id,
+    key: generated.layers.hair,
+    operations: [
+      {
+        op: "pixels",
+        part,
+        face,
+        layer,
+        points: [{ x: 0, y: 0, color: "#ff1234" }],
+      },
+    ],
+  });
+  const patched = await call(
+    "edit_character",
+    {
+      id: generated.id,
+      revision: 2,
+      hair: "long_straight",
+      eyes: "#22cc44",
+      render: false,
+    },
+    b,
+  );
+  assert.equal(patched.recipe.hair, "long_straight");
+  assert.equal(
+    (
+      await call("read_face", {
+        id: generated.id,
+        key: generated.layers.hair,
+        part,
+        face,
+        layer,
+      })
+    ).rows[0][0],
+    "#ff1234",
+  );
+  await call("history", { id: generated.id, action: "undo" });
+  assert.equal(
+    (await call("inspect_skin", { id: generated.id })).sheets[0].recipe.hair,
+    "messy_black",
+  );
+  await call("set_locks", { id: generated.id, locks: ["head"] });
+  await call("edit_character", { id: generated.id, hair: "bald" }, b, true);
+  await call("edit_character", {
+    id: generated.id,
+    pantsColor: "#445577",
+    render: false,
+  });
+  await call("set_locks", { id: generated.id, locks: [] });
   await call("saved_asset", {
     action: "save",
     name: "Test",

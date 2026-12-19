@@ -221,10 +221,22 @@ function hashNoise(x: number, y: number, salt: number): number {
  * Generates a complete, gap-free, anatomically shaded 64x64 human Minecraft skin
  * optimized for real-life person likeness and clean pixel-art aesthetics.
  */
+export type HumanLayers = Record<
+  | "skin"
+  | "hair"
+  | "face"
+  | "beard"
+  | "top"
+  | "pants"
+  | "shoes"
+  | "accessories",
+  Pixels
+>;
 export function humanPixels(
   model: Model,
   spec: HumanSpec,
   options: {
+    layers?: HumanLayers;
     detail?: "simple" | "high";
     shading?: "flat" | "soft" | "bold";
   } = {},
@@ -418,6 +430,7 @@ export function humanPixels(
     return 7;
   }
 
+  let slot: keyof HumanLayers = "skin";
   const put = (
     i: number,
     base: RGB,
@@ -440,6 +453,7 @@ export function humanPixels(
     p[i + 1] = c[1];
     p[i + 2] = c[2];
     p[i + 3] = alpha;
+    if (options.layers) options.layers[slot].set(p.subarray(i, i + 4), i);
   };
 
   for (const r of surfaces(model)) {
@@ -464,6 +478,9 @@ export function humanPixels(
       const n = hashNoise(x, y, part.length * 13 + face.length * 7);
       const ao = isInnerSide ? -0.14 : 0;
 
+      slot = "skin";
+      if (options.layers && part !== "head" && !outer)
+        put(i, skin, ao + (edge ? -0.08 : 0), "skin");
       // ==================== HEAD ====================
       if (part === "head") {
         if (!outer) {
@@ -497,6 +514,7 @@ export function humanPixels(
             put(i, cheekBlush, 0, "skin");
           }
 
+          slot = "hair";
           // 2. Base hair layer (base hairline, sideburns, scalp, nape)
           const hLenFront = frontHairLength(x);
           const hLenSide = sideHairLength(q);
@@ -562,6 +580,7 @@ export function humanPixels(
             }
           }
 
+          slot = "face";
           // 3. Facial features on front face (base layer)
           if (front) {
             const browY = Math.max(2, eyeRow - 1);
@@ -641,6 +660,7 @@ export function humanPixels(
               }
             }
 
+            slot = "beard";
             // Facial hair on front base
             if (facialHair !== "none") {
               const bNoise = hashNoise(x, y, 701) * 0.1;
@@ -708,6 +728,7 @@ export function humanPixels(
             facialHair !== "mustache" &&
             facialHair !== "goatee"
           ) {
+            slot = "beard";
             // Seamless beard sideburn/jawline wrap on left & right faces!
             const bNoise = hashNoise(x, y, 709) * 0.08;
             if (facialHair === "stubble") {
@@ -733,11 +754,13 @@ export function humanPixels(
             bottom &&
             (facialHair === "short_beard" || facialHair === "full_beard")
           ) {
+            slot = "beard";
             // Chin beard underside
             if (y >= 4) put(i, beardBase, -0.28, "hair");
           }
         } else {
           // ==================== HEAD OUTER LAYER ====================
+          slot = "hair";
           // 1. 3D Hair Volume (carefully avoiding eye area y=4..5, x=1..2,5..6!)
           const hLenFront = frontHairLength(x);
           const hLenSide = sideHairLength(q);
@@ -828,6 +851,7 @@ export function humanPixels(
             }
           }
 
+          slot = "beard";
           // 2. 3D Full Beard tuft on outer chin
           if (facialHair === "full_beard") {
             if (front && y === 7 && x >= 1 && x <= 6) {
@@ -837,6 +861,7 @@ export function humanPixels(
             }
           }
 
+          slot = "accessories";
           // 3. Glasses on head outer layer
           if (glasses !== "none") {
             const gTop = Math.max(2, eyeRow - 1);
@@ -925,6 +950,7 @@ export function humanPixels(
 
       // ==================== BODY ====================
       if (part === "body") {
+        slot = "top";
         if (!outer) {
           // Base torso shading & clothing
           const torsoShade =
@@ -968,14 +994,18 @@ export function humanPixels(
             x >= 1 &&
             x <= 6
           ) {
+            slot = "hair";
             put(i, hairBase, -0.08 + n * 0.08, "hair");
-            return;
+            if (!options.layers) return;
+            slot = "top";
           }
 
           // Hijab drape over shoulders/upper chest
           if (hairStyle === "hijab" && !bottom && y <= 1) {
+            slot = "hair";
             put(i, hairBase, -0.06 + n * 0.04);
-            return;
+            if (!options.layers) return;
+            slot = "top";
           }
 
           // Belt row at bottom of torso (y=11) unless dress/hoodie/sweater
@@ -1083,6 +1113,7 @@ export function humanPixels(
               put(i, topColor, x % 2 === 0 ? -0.22 : -0.1); // ribbed hem
             }
           }
+          slot = "hair";
           // Long hair back outer drape
           if (
             back &&
@@ -1099,6 +1130,7 @@ export function humanPixels(
 
       // ==================== ARMS ====================
       if (isArm) {
+        slot = "top";
         const sleeveEnd =
           topStyle === "tank"
             ? 0
@@ -1156,6 +1188,12 @@ export function humanPixels(
           shoeStyle === "boots" ? 8 : shoeStyle === "sandals" ? 10 : 9;
         const garmentColor = isDress ? topColor : bottomColor;
         const legEnd = isShorts || isSkirt || isDress ? 6 : shoeTop;
+        slot =
+          bottom || (!top && y >= shoeTop)
+            ? "shoes"
+            : isDress
+              ? "top"
+              : "pants";
 
         if (!outer) {
           const legShade =

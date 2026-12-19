@@ -1,3 +1,4 @@
+import { characterLayers, reviseCharacter, type Recipe } from "./character.ts";
 import { render } from "./render.ts";
 import { db, atomic, snapshot, setting, setSetting } from "./database.ts";
 import { root, home } from "./paths.ts";
@@ -240,6 +241,26 @@ export function create(
     return metaById(id);
   });
 }
+export function generate(name: string, model: Model, recipe: Recipe) {
+  return atomic(() => {
+    const stack = characterLayers(model, recipe);
+    const m = create(name, model, composite(stack));
+    db.prepare("INSERT INTO artwork VALUES(?,0,?)").run(m.id, pack(stack));
+    return get(m.id);
+  });
+}
+export function customize(
+  id: number,
+  revision: number | undefined,
+  patch: Recipe,
+) {
+  return atomic(() => {
+    const s = get(id);
+    const stack = reviseCharacter(s.model, s.stack, patch);
+    update(id, revision ?? s.revision, { action: "layers", stack });
+    return get(id);
+  });
+}
 export function update(
   id: number,
   revision: number | undefined,
@@ -323,7 +344,7 @@ export function update(
         id,
         s.pos + 1 - 100,
       );
-      if (stack.length > 1)
+      if (stack.length > 1 || stack[0].recipe)
         db.prepare("INSERT INTO artwork VALUES(?,?,?)").run(
           id,
           s.pos + 1,

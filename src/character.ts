@@ -1,6 +1,6 @@
-import { humanPixels, type HumanSpec } from "./human.ts";
-import { assetPixels, composite } from "./design.ts";
-import type { Model } from "./skin.ts";
+import { humanPixels, type HumanSpec, type HumanLayers } from "./human.ts";
+import { assetPixels, composite, type Sheet } from "./design.ts";
+import { empty, type Model } from "./skin.ts";
 
 export const looks = {
   dark_streetwear: [
@@ -113,23 +113,85 @@ export function characterSpec(r: Recipe): HumanSpec {
     footwear: { style: r.shoes ?? shoes, color: r.shoeColor ?? "#272536" },
   };
 }
+const titles = {
+  skin: "Ten",
+  top: "Üst giysi",
+  pants: "Alt giysi",
+  shoes: "Ayakkabı",
+  hair: "Saç",
+  face: "Gözler ve yüz",
+  beard: "Sakal",
+  accessories: "Aksesuarlar",
+} as const;
+const slots = Object.keys(titles) as (keyof HumanLayers)[];
 export function characterPixels(model: Model, r: Recipe) {
+  return composite(characterLayers(model, r));
+}
+export function characterLayers(model: Model, r: Recipe): Sheet[] {
+  const layers = Object.fromEntries(
+    slots.map((slot) => [slot, empty()]),
+  ) as HumanLayers;
   const spec = characterSpec(r);
-  const pixels = humanPixels(model, spec, {
+  humanPixels(model, spec, {
+    layers,
     detail: r.detail,
     shading: r.shading,
   });
-  const stack = [
-    { key: 0, name: "Karakter", pixels, visible: true, opacity: 100 },
-  ];
   for (const id of r.accessories ?? []) {
-    stack.push({
-      key: stack.length,
-      name: id,
-      pixels: assetPixels(model, id, spec.top?.accentColor),
-      visible: true,
-      opacity: 100,
-    });
+    const p = assetPixels(model, id, spec.top?.accentColor);
+    for (let i = 0; i < p.length; i += 4)
+      if (p[i + 3]) layers.accessories.set(p.subarray(i, i + 4), i);
   }
-  return composite(stack);
+  return slots.map((slot, key) => ({
+    slot,
+    key,
+    name: titles[slot],
+    visible: true,
+    opacity: 100,
+    pixels: layers[slot],
+    ...(key === 0 ? { recipe: r } : {}),
+  }));
+}
+
+// Three-way pixel merge keeps hand-painted overrides, including erasures.
+export function reviseCharacter(model: Model, stack: Sheet[], patch: Recipe) {
+  const recipe = stack[0].recipe;
+  if (!recipe)
+    throw Error(
+      "Bu projede karakter ayarları yok. generate_skin ile oluşturulan bir proje seç.",
+    );
+  const old = characterLayers(model, recipe);
+  const fresh = characterLayers(model, { ...recipe, ...patch });
+  const updated = stack.map((layer) => {
+    if (!layer.slot) return layer;
+    const index = slots.indexOf(layer.slot);
+    const prev = old[index].pixels,
+      next = fresh[index].pixels;
+    const actual = layer.pixels;
+    for (let i = 0; i < prev.length; i += 4) {
+      if (
+        actual[i] !== prev[i] ||
+        actual[i + 1] !== prev[i + 1] ||
+        actual[i + 2] !== prev[i + 2] ||
+        actual[i + 3] !== prev[i + 3]
+      )
+        next.set(actual.subarray(i, i + 4), i);
+    }
+    return {
+      ...layer,
+      pixels: next,
+      ...(layer.key === 0 ? { recipe: fresh[0].recipe } : {}),
+    };
+  });
+  for (const layer of fresh) {
+    if (
+      !updated.some((l) => l.slot === layer.slot) &&
+      layer.pixels.some((v, i) => v !== old[layer.key].pixels[i])
+    ) {
+      throw Error(
+        titles[layer.slot!] + " katmanı silinmiş. Önce silme işlemini geri al.",
+      );
+    }
+  }
+  return updated;
 }

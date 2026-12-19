@@ -1,4 +1,3 @@
-import { characterPixels } from "./character.ts";
 import { recipeFields } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -50,7 +49,7 @@ import { preset } from "./preset.ts";
 const SERVER_INSTRUCTIONS = [
   "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
-  "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
+  "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. Use edit_character to patch a generated character. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
   "Real-life person photo workflow: 1) Call analyze_reference on the local PNG/JPEG photo to extract calibrated hexes & 5-tone hue-shifted ramps (no hex guessing). 2) Build the full person in 1 compose_skin call using action:'human' + custom paint details, with preset:'likeness' or 'overview' (includes 0..7 head pixel grid). 3) Fix any reported inspect warnings or likeness details in 1 polish pass (use quantizeOuterAlpha:true if semi-transparent outer pixels appear). 4) Call export_skin.",
   "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Check warnings returned by compose_skin/inspect_skin before exporting.",
 ].join("\n");
@@ -142,11 +141,62 @@ server.registerTool(
         export: save,
         ...recipe
       } = a;
-      const pixels = characterPixels(model, recipe);
-      const m = db.create(name, model, pixels);
+      const { pixels, stack, pos, ...m } = db.generate(name, model, recipe);
       const { valid, warnings } = inspect(model, pixels);
       const path = save ? db.save(m.id, m.revision) : undefined;
-      const meta = { ...m, valid, warnings, path };
+      const meta = {
+        ...m,
+        valid,
+        warnings,
+        path,
+        layers: Object.fromEntries(stack.map((l) => [l.slot!, l.key])),
+      };
+      if (!preview) return result(meta);
+      const sheet = renderContactSheet(model, pixels);
+      return {
+        content: [
+          text(meta),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
+);
+
+server.registerTool(
+  "edit_character",
+  {
+    description:
+      "Patch only supplied generate_skin settings, e.g. hair and eyes, keeping manual pixel edits and custom layers. Pass accessories:[] to clear. Undoable.",
+    inputSchema: {
+      ...changeOptional,
+      ...recipeFields,
+      render: z.boolean().optional(),
+      export: z.boolean().optional(),
+    },
+  },
+  async (a) =>
+    withActivity("edit_character", () => {
+      const {
+        id,
+        revision,
+        render: preview = true,
+        export: save,
+        ...patch
+      } = a;
+      const { pixels, model, stack, pos, ...m } = db.customize(
+        id,
+        revision,
+        patch,
+      );
+      const { valid, warnings } = inspect(model, pixels);
+      const meta = {
+        ...m,
+        model,
+        recipe: stack[0].recipe,
+        valid,
+        warnings,
+        path: save ? db.save(id, m.revision) : undefined,
+      };
       if (!preview) return result(meta);
       const sheet = renderContactSheet(model, pixels);
       return {

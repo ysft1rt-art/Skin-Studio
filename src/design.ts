@@ -25,7 +25,12 @@ export type SheetInfo = {
   visible: boolean;
   opacity: number;
 };
-export type Sheet = SheetInfo & { pixels: Pixels; cut?: number[] };
+export type Sheet = SheetInfo & {
+  pixels: Pixels;
+  cut?: number[];
+  slot?: keyof import("./human.ts").HumanLayers;
+  recipe?: import("./character.ts").Recipe;
+};
 export const baseSheet = (pixels: Pixels): Sheet => ({
   key: 0,
   name: "Orijinal",
