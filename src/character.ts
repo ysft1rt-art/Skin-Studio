@@ -1,5 +1,5 @@
 import { humanPixels, type HumanSpec } from "./human.ts";
-import { assetPixels, composite, type Asset } from "./design.ts";
+import { assetPixels, composite } from "./design.ts";
 import type { Model } from "./skin.ts";
 
 export const looks = {
@@ -48,6 +48,18 @@ export const looks = {
   ],
 } as const;
 export const extras = [
+  "earring",
+  "mask",
+  "zipper",
+  "pocket",
+  "stitch",
+  "ripped",
+  "logo",
+  "horns",
+  "robot",
+  "wizard",
+  "jersey",
+  "armor",
   "chain",
   "headphones",
   "cap",
@@ -83,7 +95,7 @@ export function characterSpec(r: Recipe): HumanSpec {
   return {
     skinTone: r.skinTone ?? "#dba786",
     hair: {
-      style: r.hair === "messy_black" ? "curly" : (r.hair ?? hair),
+      style: r.hair === "messy_black" ? "shag_messy" : (r.hair ?? hair),
       color: r.hairColor ?? (r.hair === "messy_black" ? "#191922" : "#382931"),
     },
     face: {
@@ -92,7 +104,7 @@ export function characterSpec(r: Recipe): HumanSpec {
       facialHair: r.beard,
     },
     top: {
-      style: r.outfit === "oversized_hoodie" ? "hoodie" : (r.outfit ?? top),
+      style: r.outfit ?? top,
       color: r.topColor ?? cloth,
       accentColor: accent,
       secondaryColor: "#eee9dd",
@@ -114,7 +126,7 @@ export function characterPixels(model: Model, r: Recipe) {
     stack.push({
       key: stack.length,
       name: id,
-      pixels: assetPixels(model, id as Asset, spec.top?.accentColor),
+      pixels: assetPixels(model, id, spec.top?.accentColor),
       visible: true,
       opacity: 100,
     });

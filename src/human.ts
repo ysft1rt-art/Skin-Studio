@@ -8,7 +8,56 @@ import {
 } from "./skin.ts";
 import { shiftTone, blendRgb, type RGB, type ToneMode } from "./color.ts";
 
+// Each digit sets the fringe depth for one of the eight forehead columns.
+const fringes = {
+  messy: "42323214",
+  spikes: "31213123",
+  swept: "43221112",
+  diagonal: "21122334",
+  anime: "53234235",
+  split: "43211234",
+  blunt: "33333333",
+  wispy: "32122124",
+  wave: "33212332",
+  asym: "62233215",
+} as const;
+const cuts = ["taper", "shag", "mullet", "lob"] as const;
+type Cut = (typeof cuts)[number];
+const combinations = cuts.flatMap((cut) =>
+  Object.keys(fringes).map(
+    (f) => `${cut}_${f}` as `${Cut}_${keyof typeof fringes}`,
+  ),
+);
+
+// Two rows per eye, from temple to nose. D = outline, S = shade, I = iris,
+// W = sclera, H = catchlight. Optional second mask for asymmetric eyes.
+const eyeMasks = {
+  anime: "DDWH",
+  jewel: "DSHI",
+  sleepy: "..DI",
+  cat: "DSSI",
+  emerald: "DSWI",
+  soft: "SIWH",
+  spark: "HHWI",
+  deep: "DDII",
+  pixel: "DI..",
+  dot: ".I..",
+  wink: "DD..:DDWI",
+  smile: "DD..",
+  glow: "HHII",
+  narrow: "SS..",
+  robot: "DHDD",
+  star: "IHHI",
+  ice: "SHWH",
+  shadow: "DDSS",
+  dreamy: "HIWI",
+  sharp: "D.WI",
+  sleepy_wink: "..DI:..DD",
+  surprised: "WWII",
+  tear: "WI.H",
+} as const;
 export const humanHairStyles = [
+  ...combinations,
   "bald",
   "buzz",
   "short_fade",
@@ -26,6 +75,7 @@ export const humanHairStyles = [
 ] as const;
 
 export const humanEyeStyles = [
+  ...(Object.keys(eyeMasks) as (keyof typeof eyeMasks)[]),
   "realistic_1px",
   "realistic_2px",
   "expressive",
@@ -56,6 +106,7 @@ export const humanTopStyles = [
   "button_up",
   "open_shirt",
   "hoodie",
+  "oversized_hoodie",
   "sweater",
   "jacket_over_tee",
   "suit",
@@ -170,7 +221,14 @@ function hashNoise(x: number, y: number, salt: number): number {
  * Generates a complete, gap-free, anatomically shaded 64x64 human Minecraft skin
  * optimized for real-life person likeness and clean pixel-art aesthetics.
  */
-export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"simple"|"high"; shading?:"flat"|"soft"|"bold"}={}): Pixels {
+export function humanPixels(
+  model: Model,
+  spec: HumanSpec,
+  options: {
+    detail?: "simple" | "high";
+    shading?: "flat" | "soft" | "bold";
+  } = {},
+): Pixels {
   const p = empty();
   const skin = rgb3(spec.skinTone);
   const hairStyle = spec.hair?.style ?? "short_fade";
@@ -185,7 +243,7 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
   const eyeRow = spec.face?.eyeRow ?? 4;
   const browColor = rgb3(
     spec.face?.eyebrowColor ??
-      (hairStyle === "bald" ? "#4b3b30" : spec.hair?.color ?? "#3a2b24"),
+      (hairStyle === "bald" ? "#4b3b30" : (spec.hair?.color ?? "#3a2b24")),
   );
   const browStyle = spec.face?.eyebrowStyle ?? "medium";
   const mouthStyle = spec.face?.mouthStyle ?? "subtle";
@@ -201,8 +259,7 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
   const topColor = rgb3(spec.top?.color ?? "#2e4057");
   const topSecondary = rgb3(spec.top?.secondaryColor ?? "#ebe8e1");
   const topAccent = rgb3(
-    spec.top?.accentColor ??
-      (topStyle === "suit" ? "#9e2a2b" : "#d9d4c7"),
+    spec.top?.accentColor ?? (topStyle === "suit" ? "#9e2a2b" : "#d9d4c7"),
   );
   const sleeves = spec.top?.sleeves ?? defaultSleeves(topStyle);
 
@@ -225,10 +282,15 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
   const cheekBlush = blendRgb(skin, [215, 118, 118], 0.24);
   const earTone = shiftTone(skin, -0.14, "skin");
 
+  const [cut, fringe] = hairStyle.split("_") as [Cut, keyof typeof fringes];
+  const profile = cuts.includes(cut) ? fringes[fringe] : undefined;
   // Compute front hairline length per column (x=0..7)
   function frontHairLength(x: number): number {
     const base = foreheadRows; // 1, 2, or 3
+    if (profile) return Math.max(1, Number(profile[x]) + base - 2);
     switch (hairStyle) {
+      default:
+        return base;
       case "bald":
         return 0;
       case "buzz":
@@ -236,38 +298,104 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
       case "short_fade":
         return [base + 1, base, base, base - 1, base, base, base, base + 1][x];
       case "side_part_left":
-        return [base + 1, base + 1, base, base, base - 1, base, base + 1, base + 1][x];
+        return [
+          base + 1,
+          base + 1,
+          base,
+          base,
+          base - 1,
+          base,
+          base + 1,
+          base + 1,
+        ][x];
       case "side_part_right":
-        return [base + 1, base + 1, base, base - 1, base, base, base + 1, base + 1][x];
+        return [
+          base + 1,
+          base + 1,
+          base,
+          base - 1,
+          base,
+          base,
+          base + 1,
+          base + 1,
+        ][x];
       case "curtain":
-        return [base + 2, base + 1, base, Math.max(1, base - 1), Math.max(1, base - 1), base, base + 1, base + 2][x];
+        return [
+          base + 2,
+          base + 1,
+          base,
+          Math.max(1, base - 1),
+          Math.max(1, base - 1),
+          base,
+          base + 1,
+          base + 2,
+        ][x];
       case "curly":
       case "afro":
-        return [base + 1, base + 1, base, base + 1, base, base + 1, base, base + 1][x];
+        return [
+          base + 1,
+          base + 1,
+          base,
+          base + 1,
+          base,
+          base + 1,
+          base,
+          base + 1,
+        ][x];
       case "bob":
         return [6, base + 1, base, base, base, base, base + 1, 6][x];
       case "long_straight":
         return [7, base, base, Math.max(1, base - 1), base, base, base, 7][x];
       case "long_wavy":
-        return [7, base + 1, base, base, Math.max(1, base - 1), base, base + 1, 7][x];
+        return [
+          7,
+          base + 1,
+          base,
+          base,
+          Math.max(1, base - 1),
+          base,
+          base + 1,
+          7,
+        ][x];
       case "ponytail":
       case "bun":
-        return [base + 1, base, base, Math.max(1, base - 1), Math.max(1, base - 1), base, base, base + 1][x];
+        return [
+          base + 1,
+          base,
+          base,
+          Math.max(1, base - 1),
+          Math.max(1, base - 1),
+          base,
+          base,
+          base + 1,
+        ][x];
       case "hijab":
         return [8, 2, 2, 2, 2, 2, 2, 8][x];
     }
   }
 
   function sideHairLength(q: number): number {
+    if (profile)
+      return {
+        taper: q < 3 ? 3 : 4,
+        shag: 5 + (q % 2),
+        mullet: q < 3 ? 4 : 8,
+        lob: 8,
+      }[cut];
     // q = 0 at front edge, q = 7 at back edge
     if (hairStyle === "bald") return 0;
     if (hairStyle === "hijab") return 8;
-    if (hairStyle === "long_straight" || hairStyle === "long_wavy" || hairStyle === "bob")
+    if (
+      hairStyle === "long_straight" ||
+      hairStyle === "long_wavy" ||
+      hairStyle === "bob"
+    )
       return q === 0 ? 7 : 8;
     if (hairStyle === "afro") return q <= 1 ? 5 : 7;
     if (hairStyle === "curly") return q === 0 ? 4 : q <= 2 ? 5 : 6;
     if (hairStyle === "buzz") return q === 0 ? 3 : q <= 3 ? 4 : 5;
-    if (hairStyle === "short_fade") return q === 0 ? 4 : q <= 2 ? 3 : q <= 4 ? 4 : 5;
+    if (hairStyle === "short_fade")
+      return q === 0 ? 4 : q <= 2 ? 3 : q <= 4 ? 4 : 5;
     if (hairStyle === "ponytail" || hairStyle === "bun")
       return q === 0 ? 4 : q <= 2 ? 4 : 6;
     // side_part / curtain
@@ -275,9 +403,14 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
   }
 
   function backHairLength(x: number): number {
+    if (profile) return { taper: 5, shag: 6 + (x % 2), mullet: 8, lob: 8 }[cut];
     if (hairStyle === "bald") return 0;
     if (hairStyle === "hijab") return 8;
-    if (hairStyle === "long_straight" || hairStyle === "long_wavy" || hairStyle === "bob")
+    if (
+      hairStyle === "long_straight" ||
+      hairStyle === "long_wavy" ||
+      hairStyle === "bob"
+    )
       return 8;
     if (hairStyle === "buzz" || hairStyle === "short_fade")
       return x === 0 || x === 7 ? 5 : 6;
@@ -292,8 +425,16 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
     mode: ToneMode = "standard",
     alpha = 255,
   ) => {
-    const contrast = options.shading === "flat" ? 0 : options.shading === "bold" ? 1.5 : options.shading === "soft" ? 0.75 : 1;
-    const tone = options.detail === "simple" ? Math.round(delta * 6) / 6 : delta;
+    const contrast =
+      options.shading === "flat"
+        ? 0
+        : options.shading === "bold"
+          ? 1.5
+          : options.shading === "soft"
+            ? 0.75
+            : 1;
+    const tone =
+      options.detail === "simple" ? Math.round(delta * 6) / 6 : delta;
     const c = shiftTone(base, tone * contrast, mode);
     p[i] = c[0];
     p[i + 1] = c[1];
@@ -383,7 +524,11 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 hairTex + (y === 0 ? 0.06 : 0),
                 "hair",
               );
-            } else if (front && y === Math.max(0, hLenFront - 1) && hLenFront > 0) {
+            } else if (
+              front &&
+              y === Math.max(0, hLenFront - 1) &&
+              hLenFront > 0
+            ) {
               // Soft hairline transition / shadow under outer fringe
               if (hairStyle === "hijab") {
                 put(i, hairBase, -0.14, "standard");
@@ -428,7 +573,11 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                   : x === 1 || x === 2 || x === 5 || x === 6;
               if (isBrowX) {
                 const mix =
-                  browStyle === "thin" ? 0.52 : browStyle === "medium" ? 0.78 : 0.96;
+                  browStyle === "thin"
+                    ? 0.52
+                    : browStyle === "medium"
+                      ? 0.78
+                      : 0.96;
                 put(i, blendRgb(skin, browColor, mix), -0.08, "hair");
               }
             }
@@ -436,7 +585,21 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
             // Eyes
             const isLeftEyeOuter = x === 1 || x === 6;
             const isLeftEyeIris = x === 2 || x === 5;
-            if (eyeStyle === "realistic_1px") {
+            if (Object.hasOwn(eyeMasks, eyeStyle)) {
+              const pair =
+                eyeMasks[eyeStyle as keyof typeof eyeMasks].split(":");
+              const mask = x >= 4 && pair[1] ? pair[1] : pair[0];
+              const col = Math.min(x, 7 - x) - 1;
+              if (col >= 0 && col < 2 && y >= eyeRow && y <= eyeRow + 1) {
+                const ink = mask[(y - eyeRow) * 2 + col];
+                if (ink === "D") put(i, [33, 25, 38]);
+                if (ink === "S") put(i, eyeColor, -0.32);
+                if (ink === "I") put(i, eyeColor, 0.04);
+                if (ink === "W") put(i, sclera);
+                if (ink === "H")
+                  put(i, blendRgb(eyeColor, [255, 255, 255], 0.74));
+              }
+            } else if (eyeStyle === "realistic_1px") {
               if (y === eyeRow) {
                 if (isLeftEyeOuter) put(i, sclera, -0.04);
                 else if (isLeftEyeIris) put(i, eyeColor, -0.06);
@@ -496,7 +659,12 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 }
               } else if (facialHair === "mustache") {
                 if (y === 5 && x >= 2 && x <= 5) {
-                  put(i, beardBase, bNoise - (x === 3 || x === 4 ? 0.08 : 0), "hair");
+                  put(
+                    i,
+                    beardBase,
+                    bNoise - (x === 3 || x === 4 ? 0.08 : 0),
+                    "hair",
+                  );
                 }
               } else if (facialHair === "goatee") {
                 if (
@@ -534,11 +702,20 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 }
               }
             }
-          } else if (side && facialHair !== "none" && facialHair !== "mustache" && facialHair !== "goatee") {
+          } else if (
+            side &&
+            facialHair !== "none" &&
+            facialHair !== "mustache" &&
+            facialHair !== "goatee"
+          ) {
             // Seamless beard sideburn/jawline wrap on left & right faces!
             const bNoise = hashNoise(x, y, 709) * 0.08;
             if (facialHair === "stubble") {
-              if ((q === 0 && y >= 5) || (q === 1 && y >= 6) || (q === 2 && y === 7)) {
+              if (
+                (q === 0 && y >= 5) ||
+                (q === 1 && y >= 6) ||
+                (q === 2 && y === 7)
+              ) {
                 put(i, blendRgb(skin, beardBase, 0.38), bNoise, "skin");
               }
             } else {
@@ -552,7 +729,10 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 put(i, beardBase, bNoise - 0.1, "hair");
               }
             }
-          } else if (bottom && (facialHair === "short_beard" || facialHair === "full_beard")) {
+          } else if (
+            bottom &&
+            (facialHair === "short_beard" || facialHair === "full_beard")
+          ) {
             // Chin beard underside
             if (y >= 4) put(i, beardBase, -0.28, "hair");
           }
@@ -630,7 +810,12 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 }
               } else if (hairStyle === "ponytail") {
                 if (y < 5 || (x >= 3 && x <= 4)) {
-                  put(i, y === 3 && (x === 3 || x === 4) ? topAccent : hairBase, hairTex, "hair");
+                  put(
+                    i,
+                    y === 3 && (x === 3 || x === 4) ? topAccent : hairBase,
+                    hairTex,
+                    "hair",
+                  );
                 }
               } else if (hairStyle !== "short_fade" || y < 3) {
                 put(
@@ -655,12 +840,16 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
           // 3. Glasses on head outer layer
           if (glasses !== "none") {
             const gTop = Math.max(2, eyeRow - 1);
-            const gBot = Math.min(7, eyeRow + (eyeStyle === "realistic_1px" ? 1 : 2));
+            const gBot = Math.min(
+              7,
+              eyeRow + (eyeStyle === "realistic_1px" ? 1 : 2),
+            );
             if (glasses === "rectangular") {
               if (
                 front &&
                 (((y === gTop || y === gBot) && (x <= 2 || x >= 5)) ||
-                  (y === eyeRow && (x === 0 || x === 3 || x === 4 || x === 7)) ||
+                  (y === eyeRow &&
+                    (x === 0 || x === 3 || x === 4 || x === 7)) ||
                   (eyeStyle !== "realistic_1px" &&
                     y === eyeRow + 1 &&
                     (x === 0 || x === 3 || x === 4 || x === 7)))
@@ -672,7 +861,8 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
             } else if (glasses === "round") {
               if (
                 front &&
-                (((y === gTop || y === gBot) && (x === 1 || x === 2 || x === 5 || x === 6)) ||
+                (((y === gTop || y === gBot) &&
+                  (x === 1 || x === 2 || x === 5 || x === 6)) ||
                   (y === eyeRow && (x === 0 || x === 3 || x === 4 || x === 7)))
               ) {
                 put(i, glassesColor, y === gTop ? 0.18 : -0.08);
@@ -683,7 +873,8 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
               if (
                 front &&
                 ((y === eyeRow && (x <= 2 || x >= 5 || x === 3 || x === 4)) ||
-                  (y === Math.min(6, eyeRow + 1) && (x === 1 || x === 2 || x === 5 || x === 6)))
+                  (y === Math.min(6, eyeRow + 1) &&
+                    (x === 1 || x === 2 || x === 5 || x === 6)))
               ) {
                 const isLens =
                   (y === eyeRow || y === eyeRow + 1) &&
@@ -691,7 +882,9 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
                 const glint = y === eyeRow && (x === 1 || x === 5);
                 put(
                   i,
-                  isLens ? shiftTone(glassesColor, glint ? 0.28 : -0.25) : glassesColor,
+                  isLens
+                    ? shiftTone(glassesColor, glint ? 0.28 : -0.25)
+                    : glassesColor,
                   0,
                 );
               } else if (side && y === eyeRow && q <= 4) {
@@ -715,10 +908,15 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
               put(i, headwearColor, (y === 2 ? -0.18 : 0) + rib);
             }
           } else if (headwear === "headphones") {
-            if (top && (y === 3 || y === 4)) put(i, headwearColor, y === 3 ? 0.16 : -0.16);
+            if (top && (y === 3 || y === 4))
+              put(i, headwearColor, y === 3 ? 0.16 : -0.16);
             else if (side && q >= 2 && q <= 5 && y >= 2 && y <= 6) {
               const padRim = q === 2 || q === 5 || y === 2 || y === 6;
-              put(i, padRim ? [36, 36, 44] : headwearColor, padRim ? -0.15 : 0.1);
+              put(
+                i,
+                padRim ? [36, 36, 44] : headwearColor,
+                padRim ? -0.15 : 0.1,
+              );
             }
           }
         }
@@ -730,7 +928,17 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
         if (!outer) {
           // Base torso shading & clothing
           const torsoShade =
-            (top ? 0.14 : bottom ? -0.28 : y < 2 ? -0.1 : edge ? -0.12 : y >= 9 ? -0.08 : 0.02) +
+            (top
+              ? 0.14
+              : bottom
+                ? -0.28
+                : y < 2
+                  ? -0.1
+                  : edge
+                    ? -0.12
+                    : y >= 9
+                      ? -0.08
+                      : 0.02) +
             n * 0.05;
 
           // Neck / chin-shadow opening at top of front & top face
@@ -776,6 +984,7 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
             !bottom &&
             y === 11 &&
             topStyle !== "hoodie" &&
+            topStyle !== "oversized_hoodie" &&
             topStyle !== "sweater" &&
             topStyle !== "dress";
           if (showBelt) {
@@ -786,11 +995,7 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
 
           // Top clothing styles
           if (topStyle === "tank") {
-            if (
-              (front || back) &&
-              y <= 2 &&
-              (x === 0 || x === 7)
-            ) {
+            if ((front || back) && y <= 2 && (x === 0 || x === 7)) {
               put(i, skin, -0.1 + n * 0.04, "skin");
               return;
             }
@@ -802,7 +1007,10 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
             } else {
               put(i, topColor, torsoShade);
             }
-          } else if (topStyle === "jacket_over_tee" || topStyle === "open_shirt") {
+          } else if (
+            topStyle === "jacket_over_tee" ||
+            topStyle === "open_shirt"
+          ) {
             if (front && x >= 2 && x <= 5) {
               const isInnerEdge = x === 2 || x === 5;
               put(i, topSecondary, torsoShade + (isInnerEdge ? -0.12 : 0.05));
@@ -826,8 +1034,15 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
           }
         } else {
           // Body outer details (collars, lapels, pockets, drawstrings, hem)
-          if (topStyle === "hoodie") {
-            if (front && (x === 2 || x === 5) && y >= 1 && y <= 4) {
+          if (topStyle === "hoodie" || topStyle === "oversized_hoodie") {
+            if (
+              topStyle === "oversized_hoodie" &&
+              !top &&
+              !bottom &&
+              (y >= 10 || edge)
+            )
+              put(i, topColor, y === 11 ? -0.25 : -0.06);
+            else if (front && (x === 2 || x === 5) && y >= 1 && y <= 4) {
               put(i, topAccent, 0.08);
             } else if (front && x >= 2 && x <= 5 && y >= 7 && y <= 10) {
               put(i, topColor, y === 7 ? 0.1 : -0.18);
@@ -836,7 +1051,10 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
             } else if (!top && !bottom && y === 11) {
               put(i, topColor, -0.26);
             }
-          } else if (topStyle === "jacket_over_tee" || topStyle === "open_shirt") {
+          } else if (
+            topStyle === "jacket_over_tee" ||
+            topStyle === "open_shirt"
+          ) {
             if (front && (x === 1 || x === 6) && y >= 1 && y <= 10) {
               put(i, topColor, x === 1 ? -0.06 : -0.1);
             } else if (front && (x === 2 || x === 5) && y <= 2) {
@@ -851,7 +1069,13 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
           } else if (topStyle === "button_up" || topStyle === "polo") {
             if (front && y === 1 && (x === 2 || x === 5)) {
               put(i, topColor, 0.14); // folded collar tips
-            } else if (front && x === 5 && y >= 4 && y <= 5 && topStyle === "button_up") {
+            } else if (
+              front &&
+              x === 5 &&
+              y >= 4 &&
+              y <= 5 &&
+              topStyle === "button_up"
+            ) {
               put(i, topColor, -0.12); // breast pocket
             }
           } else if (topStyle === "sweater") {
@@ -889,14 +1113,18 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
           const armShade =
             ao +
             armEdge +
-            (top ? 0.14 : bottom ? -0.24 : y === 0 ? 0.08 : y >= 10 ? -0.08 : 0) +
+            (top
+              ? 0.14
+              : bottom
+                ? -0.24
+                : y === 0
+                  ? 0.08
+                  : y >= 10
+                    ? -0.08
+                    : 0) +
             n * 0.05;
 
-          const inSleeve = top
-            ? sleeveEnd > 0
-            : bottom
-              ? false
-              : y < sleeveEnd;
+          const inSleeve = top ? sleeveEnd > 0 : bottom ? false : y < sleeveEnd;
 
           if (inSleeve) {
             put(i, topColor, armShade);
@@ -906,7 +1134,9 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
           }
         } else {
           // Outer cuff for sleeves
-          if (!top && !bottom && sleeveEnd > 0 && y === sleeveEnd - 1) {
+          if (topStyle === "oversized_hoodie" && !bottom && (top || y <= 10)) {
+            put(i, topColor, (y >= 9 ? -0.2 : edge ? -0.1 : 0.04) + ao);
+          } else if (!top && !bottom && sleeveEnd > 0 && y === sleeveEnd - 1) {
             const cuffColor =
               sleeves === "rolled" && topStyle === "open_shirt"
                 ? topSecondary
@@ -922,7 +1152,8 @@ export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"si
         const isShorts = bottomStyle === "shorts";
         const isSkirt = bottomStyle === "skirt";
         const isDress = topStyle === "dress";
-        const shoeTop = shoeStyle === "boots" ? 8 : shoeStyle === "sandals" ? 10 : 9;
+        const shoeTop =
+          shoeStyle === "boots" ? 8 : shoeStyle === "sandals" ? 10 : 9;
         const garmentColor = isDress ? topColor : bottomColor;
         const legEnd = isShorts || isSkirt || isDress ? 6 : shoeTop;
 

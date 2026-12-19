@@ -53,7 +53,7 @@ export const recipeFields = {
   eyes: z.union([rgb, z.literal("ice_blue")]).optional(),
   eyeStyle: z.enum(humanEyeStyles).optional(),
   beard: z.enum(humanFacialHairStyles).optional(),
-  outfit: z.enum([...humanTopStyles, "oversized_hoodie"]).optional(),
+  outfit: z.enum(humanTopStyles).optional(),
   topColor: rgb.optional(),
   accent: rgb.optional(),
   pants: z.enum(humanBottomStyles).optional(),

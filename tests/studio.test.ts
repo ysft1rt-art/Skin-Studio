@@ -132,6 +132,18 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
       generated.path.endsWith(".png") &&
       generated.images.length === 1,
   );
+  await call("saved_asset", {
+    action: "save",
+    name: "Test",
+    id: generated.id,
+    key: 0,
+  });
+  assert.equal((await call("list_assets", {})).saved[0].name, "Test");
+  await call("saved_asset", {
+    action: "apply",
+    name: "Test",
+    id: generated.id,
+  });
   const { id } = await call("create_skin", {
     name: "Deneme",
     model: "classic",

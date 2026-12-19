@@ -173,7 +173,9 @@ const projectFields =
 function metaById(id: number): Meta {
   const r = db
     .prepare(
-      "SELECT " + projectFields + " FROM projects p WHERE p.id=? AND p.archived=0",
+      "SELECT " +
+        projectFields +
+        " FROM projects p WHERE p.id=? AND p.archived=0",
     )
     .get(id) as Row | undefined;
   if (!r) throw Error("Proje bulunamadı");
@@ -244,6 +246,7 @@ export function update(
   action:
     | Op[]
     | DesignAction
+    | { action: "layers"; stack: Sheet[] }
     | { action: "batch"; steps: BatchStep[]; quantizeOuterAlpha?: boolean }
     | { locks: Part[] }
     | "undo"
@@ -259,18 +262,48 @@ export function update(
       Array.isArray(action) ||
       (typeof action === "object" && "action" in action)
     ) {
+      const nextKey = Math.max(
+        s.revision + 1,
+        ...s.stack.map((layer) => layer.key + 1),
+      );
       let stack =
-        !Array.isArray(action) && action.action === "batch"
-          ? designBatch(s.model, s.stack, s.locks, action.steps, s.revision + 1)
-          : design(
+        !Array.isArray(action) && action.action === "layers"
+          ? action.stack
+          : !Array.isArray(action) && action.action === "batch"
+            ? designBatch(
+                s.model,
+                s.stack,
+                s.locks,
+                action.steps,
+                s.revision + 1,
+              )
+            : design(
+                s.model,
+                s.stack,
+                s.locks,
+                Array.isArray(action)
+                  ? { action: "paint", key: 0, ops: action }
+                  : action,
+                nextKey,
+              );
+      if (!Array.isArray(action) && action.action === "layers") {
+        if (
+          stack.length > 24 ||
+          stack[0]?.key !== 0 ||
+          new Set(stack.map((l) => l.key)).size !== stack.length
+        )
+          throw Error("Katman sayısı veya anahtarı geçersiz");
+        if (s.locks.length) {
+          for (const layer of stack)
+            checkLocks(
               s.model,
-              s.stack,
               s.locks,
-              Array.isArray(action)
-                ? { action: "paint", key: 0, ops: action }
-                : action,
-              s.revision + 1,
+              s.stack.find((l) => l.key === layer.key)?.pixels ?? empty(),
+              layer.pixels,
             );
+          checkLocks(s.model, s.locks, s.pixels, composite(stack));
+        }
+      }
       if (
         !Array.isArray(action) &&
         action.action === "batch" &&
@@ -332,6 +365,56 @@ export function update(
         "UPDATE projects SET revision=revision+1,locks=? WHERE id=?",
       ).run(JSON.stringify([...new Set(action.locks)]), id);
     return metaById(id);
+  });
+}
+const savedPrefix = "asset:";
+export function savedAssets() {
+  return db
+    .prepare(
+      "SELECT key, json_extract(value,'$.model') AS model FROM settings WHERE key LIKE 'asset:%' ORDER BY key",
+    )
+    .all()
+    .map((row) => ({
+      name: String(row.key).slice(savedPrefix.length),
+      model: row.model,
+    }));
+}
+export function useAsset(
+  id: number,
+  revision: number | undefined,
+  action: "save" | "apply",
+  name: string,
+  key?: number,
+) {
+  return atomic(() => {
+    const s = get(id);
+    if (revision !== undefined && revision !== s.revision)
+      throw Error("Sürüm değişti");
+    const old = setting(savedPrefix + name);
+    if (action === "save") {
+      if (old) throw Error("Bu parça adı zaten kullanılıyor");
+      const layer = s.stack.find((l) => l.key === key);
+      if (!layer) throw Error("Kaydedilecek katmanın key değerini belirt");
+      const { pixels, opacity, cut } = layer;
+      setSetting(
+        savedPrefix + name,
+        JSON.stringify({
+          model: s.model,
+          stack: pack([{ key: 0, name, pixels, opacity, cut, visible: true }]),
+        }),
+      );
+      return { name, model: s.model };
+    }
+    if (!old) throw Error("Parça bulunamadı");
+    const stored = JSON.parse(old);
+    if (stored.model !== s.model)
+      throw Error("Kaydedilen parçanın kol modeli farklı");
+    const [layer] = unpack(stored.stack, empty());
+    layer.key = Math.max(...s.stack.map((l) => l.key)) + 1;
+    return update(id, s.revision, {
+      action: "layers",
+      stack: [...s.stack, layer],
+    });
   });
 }
 export function previousPixels(id: number): Pixels | null {

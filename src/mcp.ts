@@ -531,6 +531,24 @@ function resultWithFile(id: number, revision?: number) {
 }
 
 server.registerTool(
+  "saved_asset",
+  {
+    description:
+      "Save a design sheet by key under a new name, or apply a saved sheet as a new layer to a matching arm model. See list_assets.",
+    inputSchema: {
+      ...changeOptional,
+      action: z.enum(["save", "apply"]),
+      name,
+      key: sheetKey,
+    },
+  },
+  async (a) =>
+    withActivity("saved_asset", () =>
+      result(db.useAsset(a.id, a.revision, a.action, a.name, a.key)),
+    ),
+);
+
+server.registerTool(
   "list_assets",
   {
     description:
@@ -538,6 +556,7 @@ server.registerTool(
   },
   async () =>
     result({
+      saved: db.savedAssets(),
       library: Object.entries(library).map(([asset, [group, name, color]]) => ({
         asset,
         group,

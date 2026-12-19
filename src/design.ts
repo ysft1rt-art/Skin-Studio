@@ -84,7 +84,18 @@ export const library = {
   trousers: ["Giysi", "Kumaş pantolon", "#3a3d45", "rightLeg"],
   sneakers: ["Giysi", "Spor ayakkabı", "#2b2d34", "rightLeg"],
   // Aksesuar (11)
-  chain: ["Aksesuar","Zincir","#efd392","body"],
+  earring: ["Aksesuar", "Halka küpe", "#f3c568", "head"],
+  mask: ["Aksesuar", "Yüz maskesi", "#363650", "head"],
+  zipper: ["Aksesuar", "Fermuar", "#b6bdc7", "body"],
+  pocket: ["Aksesuar", "Dikişli cep", "#476386", "body"],
+  stitch: ["Aksesuar", "Kol dikişi", "#f0dabc", "rightArm"],
+  ripped: ["Aksesuar", "Yırtık kot", "#a4b4d2", "rightLeg"],
+  logo: ["Aksesuar", "Sırt yıldızı", "#ffda65", "body"],
+  horns: ["Aksesuar", "Boynuz", "#dbc9a6", "head"],
+  robot: ["Aksesuar", "Robot plakası", "#849eb9", "head"],
+  wizard: ["Aksesuar", "Büyücü cübbesi", "#7759bd", "body"],
+  jersey: ["Aksesuar", "Çizgili forma", "#43bf92", "body"],
+  chain: ["Aksesuar", "Zincir", "#efd392", "body"],
   glasses: ["Aksesuar", "Çerçeve", "#302a43", "head"],
   round_glasses: ["Aksesuar", "Yuvarlak gözlük", "#3a3532", "head"],
   visor: ["Aksesuar", "Vizör", "#00d4ff", "head"],
@@ -153,7 +164,10 @@ export function assetPixels(
       arm = part.endsWith("Arm"),
       leg = part.endsWith("Leg");
     const group = library[id][0];
-    if (group === "Saç" && (!head || (bottom && id !== "hijab") || layer === "base"))
+    if (
+      group === "Saç" &&
+      (!head || (bottom && id !== "hijab") || layer === "base")
+    )
       continue;
     if (group === "Göz" && (!head || !front || layer === "outer")) continue;
     if (
@@ -169,8 +183,11 @@ export function assetPixels(
       const edge = x === 0 || x === w - 1;
       const q = face === "left" ? x : w - 1 - x;
       const noise = (((x * 19 + y * 13 + x * y * 3) % 7) - 3) * 0.023;
-      const put = (n = 0, c: readonly number[] = rgb, mode: ToneMode = "standard") =>
-        p.set([...tone(c, n, mode), 255], i);
+      const put = (
+        n = 0,
+        c: readonly number[] = rgb,
+        mode: ToneMode = "standard",
+      ) => p.set([...tone(c, n, mode), 255], i);
 
       if (group === "Saç") {
         const hairMode: ToneMode = id === "hijab" ? "standard" : "hair";
@@ -180,7 +197,8 @@ export function assetPixels(
           } else if (top) {
             put(0.14 + noise, rgb);
           } else if (front) {
-            if (y < 2 || x === 0 || x === 7) put(noise + (y === 0 ? 0.1 : -0.1), rgb);
+            if (y < 2 || x === 0 || x === 7)
+              put(noise + (y === 0 ? 0.1 : -0.1), rgb);
           } else {
             put(noise + (y === 7 ? -0.2 : -0.06), rgb);
           }
@@ -262,8 +280,66 @@ export function assetPixels(
         if (y === 5) put(px === 1 ? 0 : 0.12, px === 1 ? white : rgb);
         if (id === "gem" && y === 4 && px === 2) put(-0.42);
         if (id === "dusk" && y === 4 && px === 1) put(-0.25);
-      } else if (id === "chain" && body && front) {
-        if (y === Math.min(x,7-x)+1) put(x%2 ? 0.25 : -0.12);
+      } else if (
+        id === "earring" &&
+        head &&
+        side &&
+        q === 3 &&
+        (y === 5 || y === 6)
+      )
+        put(y === 5 ? 0.35 : -0.1);
+      else if (
+        id === "mask" &&
+        head &&
+        ((front && y >= 6) || (side && q < 4 && y === 5))
+      )
+        put(y === 7 ? -0.2 : 0);
+      else if (id === "zipper" && body && front && x === 4 && y > 0)
+        put(y % 2 ? 0.2 : -0.18);
+      else if (
+        id === "pocket" &&
+        body &&
+        front &&
+        x >= 5 &&
+        x <= 6 &&
+        y >= 3 &&
+        y <= 5
+      )
+        put(y === 3 ? 0.22 : -0.1);
+      else if (id === "stitch" && arm && side && q === 1 && y % 2 === 0)
+        put(0.1);
+      else if (
+        id === "ripped" &&
+        leg &&
+        front &&
+        ((y === 5 && x < 3) || (y === 6 && x === 2))
+      )
+        put(y === 5 ? 0.14 : -0.16);
+      else if (
+        id === "logo" &&
+        body &&
+        back &&
+        ["..#..", "#####", ".###.", ".#.#."][y - 3]?.[x - 1] === "#"
+      )
+        put(y === 3 ? 0.25 : 0);
+      else if (
+        id === "horns" &&
+        head &&
+        ((front && ((edge && y <= 1) || ((x === 1 || x === 6) && y === 2))) ||
+          (top && edge && y > 4))
+      )
+        put(edge ? 0.2 : -0.2);
+      else if (id === "robot" && head && front && x >= 5 && y >= 2 && y <= 6)
+        put(y === 4 ? -0.05 : edge ? -0.2 : 0.08, y === 4 ? gold : rgb);
+      else if (id === "wizard" && (body || arm) && !top && !bottom && y < 11)
+        put(
+          edge ? -0.16 : noise,
+          (body && front && (x === 3 || x === 4)) || y === 9 ? gold : rgb,
+        );
+      else if (id === "jersey" && (body || arm) && !bottom && (body || y < 4))
+        put(edge ? -0.12 : noise, x % 4 < 2 ? rgb : white);
+      else if (id === "chain" && body && front) {
+        if (y === Math.min(x, 7 - x) + 1) put(x % 2 ? 0.25 : -0.12);
       } else if (id === "glasses" && head) {
         if (
           (front &&
@@ -276,7 +352,8 @@ export function assetPixels(
       } else if (id === "round_glasses" && head) {
         if (
           (front &&
-            (((y === 3 || y === 5) && (x === 1 || x === 2 || x === 5 || x === 6)) ||
+            (((y === 3 || y === 5) &&
+              (x === 1 || x === 2 || x === 5 || x === 6)) ||
               (y === 4 && (x === 0 || x === 3 || x === 4 || x === 7)))) ||
           (side && y === 4 && q < 5)
         )
@@ -315,7 +392,12 @@ export function assetPixels(
       } else if (id === "mustache" && head) {
         if (layer === "base" && front && y === 5 && x >= 2 && x <= 5) {
           put(noise - (x === 3 || x === 4 ? 0.1 : 0), rgb, "hair");
-        } else if (layer === "outer" && front && y === 5 && (x === 3 || x === 4)) {
+        } else if (
+          layer === "outer" &&
+          front &&
+          y === 5 &&
+          (x === 3 || x === 4)
+        ) {
           put(-0.08, rgb, "hair");
         }
       } else if (id === "cap" && head) {
@@ -385,7 +467,8 @@ export function assetPixels(
           }
           if (!top && y >= 9) {
             if (y === 11) put(-0.08, white);
-            else if (front && y === 10 && (x === 1 || x === 2)) put(0.12, white);
+            else if (front && y === 10 && (x === 1 || x === 2))
+              put(0.12, white);
             else put(noise + (y === 9 ? 0.06 : -0.14) + (edge ? -0.1 : 0));
           }
           return;
@@ -407,8 +490,7 @@ export function assetPixels(
             put(-0.22);
             return;
           }
-          const weave =
-            id === "jeans" && (x + y * 2) % 4 === 0 ? 0.09 : 0;
+          const weave = id === "jeans" && (x + y * 2) % 4 === 0 ? 0.09 : 0;
           put(noise + weave + (edge ? -0.14 : y === 4 ? 0.08 : 0));
           return;
         }
@@ -427,7 +509,11 @@ export function assetPixels(
         }
         if (id === "tshirt") {
           if (leg || (arm && (bottom || (!top && y >= 4)))) return;
-          if (body && front && ((y === 0 && x > 1 && x < 6) || (y === 1 && (x === 3 || x === 4))))
+          if (
+            body &&
+            front &&
+            ((y === 0 && x > 1 && x < 6) || (y === 1 && (x === 3 || x === 4)))
+          )
             return;
           if (outer) {
             if (!top && !bottom && arm && y === 3) put(-0.18);
@@ -435,15 +521,7 @@ export function assetPixels(
           }
           put(
             noise +
-              (top
-                ? 0.16
-                : bottom
-                  ? -0.35
-                  : y < 2
-                    ? -0.14
-                    : edge
-                      ? -0.12
-                      : 0),
+              (top ? 0.16 : bottom ? -0.35 : y < 2 ? -0.14 : edge ? -0.12 : 0),
           );
           return;
         }
@@ -605,11 +683,7 @@ export function effect(model: Model, pixels: Pixels, e: Effect) {
   const [targetH, targetS] = rgbToHsl(tint[0], tint[1], tint[2]);
   const allowed = new Set(resolveParts(e.part));
   const toneMode: ToneMode =
-    e.style === "skinShade"
-      ? "skin"
-      : e.style === "hair"
-        ? "hair"
-        : "standard";
+    e.style === "skinShade" ? "skin" : e.style === "hair" ? "hair" : "standard";
 
   for (const r of surfaces(model)) {
     if (
@@ -716,7 +790,8 @@ export function effect(model: Model, pixels: Pixels, e: Effect) {
               : distance === 1
                 ? -0.11
                 : 0.04,
-        fabric: ((weaveCoord + Math.round(wy)) % 2 ? 0.09 : -0.13) + noise * 0.12,
+        fabric:
+          ((weaveCoord + Math.round(wy)) % 2 ? 0.09 : -0.13) + noise * 0.12,
         denim:
           (weaveCoord + Math.round(wy) * 2) % 4 === 0
             ? 0.2
