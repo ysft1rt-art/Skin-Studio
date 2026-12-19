@@ -167,10 +167,12 @@ type Row = {
   pos: number;
   last: number;
   first: number;
+  upload?: string;
 };
 function meta(r: Row): Meta {
   return {
     id: r.id,
+    ...(r.upload ? { mineSkin: JSON.parse(r.upload) } : {}),
     name: r.name,
     model: r.model,
     revision: r.revision,
@@ -192,12 +194,15 @@ function metaById(id: number): Meta {
   if (!r) throw Error("Proje bulunamadı");
   return meta(r);
 }
-export function list(archived = false) {
+export function list(archived = false, includeUploads = false) {
   return (
     db
       .prepare(
         "SELECT " +
           projectFields +
+          (includeUploads
+            ? ",(SELECT result FROM agent_uploads u WHERE u.id=p.id AND u.revision=p.revision) AS upload"
+            : "") +
           " FROM projects p WHERE archived=? ORDER BY id DESC",
       )
       .all(Number(archived)) as Row[]
@@ -559,10 +564,18 @@ export function previousPixels(id: number): Pixels | null {
 export function fingerprint() {
   const rows = db
     .prepare(
-      "SELECT id,revision,pos,locks FROM projects WHERE archived=0 ORDER BY id DESC",
+      "SELECT p.id,p.revision,p.pos,p.locks,u.result FROM projects p LEFT JOIN agent_uploads u USING(id,revision) WHERE archived=0 ORDER BY p.id DESC",
     )
-    .all() as { id: number; revision: number; pos: number; locks: string }[];
-  return rows.map((r) => `${r.id}:${r.revision}:${r.pos}:${r.locks}`).join("|");
+    .all() as {
+    id: number;
+    revision: number;
+    pos: number;
+    locks: string;
+    result: string | null;
+  }[];
+  return rows
+    .map((r) => `${r.id}:${r.revision}:${r.pos}:${r.locks}:${r.result ?? ""}`)
+    .join("|");
 }
 export type AgentActivity = {
   agent: string;
@@ -605,11 +618,15 @@ export function exported(id: number, revision?: number) {
   const png = encode(s.pixels);
   return {
     png,
+    id: s.id,
+    revision: s.revision,
+    variant: s.model,
     file: "skin-" + id + "-" + s.model + "-v" + s.revision + ".png",
   };
 }
 export function saveExport(id: number, revision?: number) {
-  const { png, file } = exported(id, revision),
+  const snapshot = exported(id, revision);
+  const { png, file } = snapshot,
     path = join(output, file);
   try {
     writeFileSync(path, png, { flag: "wx" });
@@ -620,7 +637,7 @@ export function saveExport(id: number, revision?: number) {
     )
       throw err;
   }
-  return { path, png };
+  return { path, ...snapshot };
 }
 export function save(id: number, revision?: number) {
   return saveExport(id, revision).path;

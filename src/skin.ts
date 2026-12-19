@@ -64,7 +64,12 @@ export type Model = "classic" | "slim";
 export type Target = { part: Part; face: Face; layer: Layer };
 export type Rect = Target & { u: number; v: number; w: number; h: number };
 export type Pixels = Uint8ClampedArray;
+export type AgentUpload =
+  | { status: "uploading"; started: number }
+  | { status: "ready"; url: string; visibility: "unlisted" | "public" }
+  | { status: "failed"; error: string };
 export type Meta = {
+  mineSkin?: AgentUpload;
   id: number;
   name: string;
   model: Model;

@@ -1,3 +1,4 @@
+import { finishExport } from "./agentExport.ts";
 import { variants, characterPixels } from "./character.ts";
 import { recipeFields } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
@@ -52,11 +53,25 @@ import { preset } from "./preset.ts";
 const SERVER_INSTRUCTIONS = [
   "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
+  "Finalize a completed skin exactly once with export:true on generate_skin, edit_character or compose_skin, or export_skin. Do not finalize drafts. If automatic MineSkin is enabled, final export uploads the PNG unlisted. Pass localOnly:true when the user asks to keep it local. Always give the user the returned mineSkin.url as a clickable link. On mineSkin.error explain that the PNG is saved locally.",
   "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. Use edit_character to patch a generated character. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
   "Use generate_skin(reference:absolutePath) to compare a local portrait with a first draft, then edit_character to override guesses. For specific color regions use analyze_reference.",
   "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Errors block export. Review warnings visually, skip optional suggestions. repair_skin can recover holes and round outer alpha.",
 ].join("\n");
 
+const localOnly = z
+  .boolean()
+  .optional()
+  .describe("Skip automatic MineSkin sharing on this export");
+const finalizeFields = {
+  export: z
+    .boolean()
+    .optional()
+    .describe(
+      "Finish this skin, save PNG and honor the user's MineSkin preference. Include mineSkin.url in your reply.",
+    ),
+  localOnly,
+};
 const server = new McpServer(
   { name: "skin-studio", version: pkg.version },
   { instructions: SERVER_INSTRUCTIONS },
@@ -175,16 +190,17 @@ server.registerTool(
       preview: z.enum(["draft", "full"]).optional(),
       ...recipeFields,
       render: z.boolean().optional(),
-      export: z.boolean().optional(),
+      ...finalizeFields,
     },
   },
   async (a) =>
-    withActivity("generate_skin", () => {
+    withActivity("generate_skin", async () => {
       const {
         name,
         model = "classic",
         render: preview = true,
         export: save,
+        localOnly,
         reference,
         saved,
         preview: mode,
@@ -202,14 +218,16 @@ server.registerTool(
         saved,
       );
       const { valid, warnings, errors, suggestions } = inspect(model, pixels);
-      const path = save ? db.save(m.id, m.revision) : undefined;
+      const final = save
+        ? (await finishExport(m.id, m.revision, localOnly)).meta
+        : undefined;
       const meta = {
         ...m,
         valid,
         warnings,
         errors,
         suggestions,
-        path,
+        ...final,
         portrait: ref ? { confidence: ref.meta.confidence, recipe } : undefined,
         layers: Object.fromEntries(
           stack.map((l) => [l.slot ?? "saved:" + l.name, l.key]),
@@ -241,16 +259,17 @@ server.registerTool(
       preview: z.enum(["changed", "draft", "full"]).optional(),
       ...recipeFields,
       render: z.boolean().optional(),
-      export: z.boolean().optional(),
+      ...finalizeFields,
     },
   },
   async (a) =>
-    withActivity("edit_character", () => {
+    withActivity("edit_character", async () => {
       const {
         id,
         revision,
         render: preview = true,
         export: save,
+        localOnly,
         preview: mode,
         ...patch
       } = a;
@@ -268,7 +287,7 @@ server.registerTool(
         warnings,
         errors,
         suggestions,
-        path: save ? db.save(id, m.revision) : undefined,
+        ...(save ? (await finishExport(id, m.revision, localOnly)).meta : {}),
       };
       if (!preview) return result(meta);
       if (!m.changed.length && mode === "changed") return result(meta);
@@ -518,6 +537,7 @@ server.registerTool(
         })
         .optional(),
       steps: z.array(batchStep).min(1).max(32),
+      ...finalizeFields,
       quantizeOuterAlpha: z.boolean().optional(),
       preview: z.enum(["draft", "full"]).optional(),
       render: z.boolean().optional(),
@@ -527,11 +547,14 @@ server.registerTool(
     },
   },
   async (a) =>
-    withActivity("compose_skin", () => {
+    withActivity("compose_skin", async () => {
       const { pixels, pos, stack, ...info } = db.compose(a);
       const meta = {
         ...info,
         ...inspect(info.model, pixels),
+        ...(a.export
+          ? (await finishExport(info.id, info.revision, a.localOnly)).meta
+          : {}),
         sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s),
       };
       if (a.render === false) return result(meta);
@@ -663,17 +686,15 @@ server.registerTool(
   "export_skin",
   {
     description:
-      "Validate and save 64×64 Minecraft PNG to the studio exports directory. Returns absolute path and original texture. revision is optional.",
-    inputSchema: changeOptional,
+      "Validate and save 64×64 Minecraft PNG to the studio exports directory. Final export honors automatic MineSkin uploads. Return mineSkin.url to the user if present, or report mineSkin.error alongside the saved path.",
+    inputSchema: { ...changeOptional, localOnly },
   },
   async (a) =>
-    withActivity("export_skin", () => resultWithFile(a.id, a.revision)),
+    withActivity("export_skin", async () => {
+      const { meta, png } = await finishExport(a.id, a.revision, a.localOnly);
+      return { content: [text(meta), image(png)] };
+    }),
 );
-
-function resultWithFile(id: number, revision?: number) {
-  const { path, png } = db.saveExport(id, revision);
-  return { content: [text({ path }), image(png)] };
-}
 
 server.registerTool(
   "saved_asset",

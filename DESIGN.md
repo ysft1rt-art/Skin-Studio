@@ -15,6 +15,12 @@ Yeni karakter için `generate_skin` kullan. Örneğin aşağıdaki çağrı katm
 - `saved_asset` ile tek katmanı saklamak için `{"action":"save","id":12,"revision":1,"key":4,"name":"Dalga"}` gönder. Başka bir projeye eklemek için `{"action":"apply","id":21,"revision":2,"name":"Dalga"}` kullan. Adları `list_assets.saved` içinde bulabilirsin. `generate_skin` çağrısına `saved:["Dalga"]` ekleyerek yeni projede de aynı parçayı kullanabilirsin. Kol genişliği otomatik uyarlanır.
 - Tek kişilik önden portrede `generate_skin` çağrısına yerel PNG veya JPEG dosyasının mutlak yolunu `reference` olarak ekle. Yan yana karşılaştırmayı incele. Renk ve kontrasttan tahmin edilen özellikler ışık, arka plan, kadraj ve ten tonuna duyarlıdır. `fallback` sabit kutu kullanıldığını belirtir. `regions` verirsen otomatik örnek listesi yerine bu kutular kullanılır. Etiketler `skin`, `hair`, `eyes`, `top`, `bottom`, `shoes`. Açıkça gönderilen ayarlar tahminlerden önceliklidir.
 
+## Ajanın son teslimi
+
+Tamamlanan skin için son `generate_skin`, `edit_character` veya `compose_skin` çağrısına `export:true` ekle. Başka bir işlemle bitirdiysen `export_skin` çağır. Taslak aşamasında dışa aktarma yapma. Kullanıcı yalnızca yerel kayıt isterse `localOnly:true` gönder.
+
+Editörde otomatik yükleme açıksa son dışa aktarım MineSkin’e liste dışı yükleme yapar. Yanıtta `mineSkin.url` varsa bunu kullanıcıya tıklanabilir bağlantı olarak ilet. `mineSkin.error` varsa hatayı ve yerel PNG yolunu bildir. Aynı sürüm başarıyla yüklendiyse tekrar dışa aktarmak mevcut bağlantıyı döndürür.
+
 ## Piksel düzeyinde çalışırken
 
 - Düzenleme isteğinde önce `list_projects` çağır, projenin `id` değerini bul ve `inspect_skin` ile `valid`, `warnings`, `locks` ve katmanları incele. Classic kolda ön yüz 4×12, Slim kolda 3×12'dir. Karakterin sağı ön görünümde ekranın soludur.

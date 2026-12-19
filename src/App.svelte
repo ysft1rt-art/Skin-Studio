@@ -703,6 +703,17 @@
       return;
     }
     const newest = projects[0]?.id;
+    const completed =
+      source === "agent" &&
+      entries.find((project) => {
+        if (!project.mineSkin || project.mineSkin.status === "uploading")
+          return false;
+        const old = projects.find(
+          (item) =>
+            item.id === project.id && item.revision === project.revision,
+        );
+        return old?.mineSkin?.status !== project.mineSkin.status;
+      });
     projects = entries;
     offline = false;
     const active =
@@ -734,6 +745,12 @@
         );
       }
     }
+    if (completed)
+      tell(
+        completed.mineSkin?.status === "ready"
+          ? completed.name + " · Bağlantı MineSkin penceresinde hazır"
+          : completed.name + " · MineSkin yüklenemedi. PNG kaydedildi.",
+      );
   }
 
   async function sync(source: "init" | "agent" = "init") {
@@ -1124,6 +1141,9 @@
       on:click={toggleCompare}><GitCompareArrows size={16} /></button
     >
     <MineSkin
+      autoResult={projects.find(
+        (item) => item.id === m?.id && item.revision === m?.revision,
+      )?.mineSkin}
       meta={m}
       valid={report.valid}
       desktop={hasDesktopIpc}

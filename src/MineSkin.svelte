@@ -8,15 +8,44 @@
     LoaderCircle,
     AlertTriangle,
   } from "@lucide/svelte";
-  import type { Meta } from "./skin.ts";
+  import type { Meta, AgentUpload } from "./skin.ts";
   import Select from "./Select.svelte";
   import type { MineSkinResult, Visibility } from "./mineskin.ts";
 
   export let meta: Meta | undefined;
+  export let autoResult: AgentUpload | undefined;
   export let valid = true;
   export let desktop = false;
   export let onNotice: (text: string) => void = () => {};
 
+  let automatic = false,
+    saving = false,
+    preferenceError = "";
+  async function preference(enabled?: boolean) {
+    if (saving) return;
+    saving = true;
+    preferenceError = "";
+    try {
+      const res = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: "settings", autoMineSkin: enabled }),
+      });
+      if (!res.ok) throw Error();
+      automatic = (await res.json()).autoMineSkin === true;
+      if (enabled !== undefined)
+        onNotice(
+          automatic ? "Ajan yüklemeleri açıldı" : "Ajan yüklemeleri kapatıldı",
+        );
+    } catch {
+      preferenceError =
+        enabled === undefined
+          ? "Tercih okunamadı. Pencereyi yeniden aç."
+          : "Tercih kaydedilemedi. Tekrar dene.";
+    } finally {
+      saving = false;
+    }
+  }
   let modal: HTMLDialogElement;
   let skinName = "";
   let visibility: Visibility = "unlisted";
@@ -57,6 +86,7 @@
     skinName = meta.name.slice(0, 48);
     error = "";
     manual = "";
+    void preference();
     modal.showModal();
   }
 
@@ -103,9 +133,12 @@
 
 <button
   class="action launch"
+  class:ready={autoResult?.status === "ready"}
   disabled={!meta}
   aria-label="MineSkin'e yükle"
-  title="MineSkin'e yükle"
+  title={autoResult?.status === "ready"
+    ? "Ajanın MineSkin bağlantısı hazır"
+    : "MineSkin'e yükle"}
   on:click={open}><CloudUpload size={15} /><span>MineSkin</span></button
 >
 
@@ -130,6 +163,65 @@
     >
   </div>
 
+  <section class="automatic" aria-label="Ajan yüklemesi">
+    <label class="toggle">
+      <input
+        type="checkbox"
+        checked={automatic}
+        disabled={saving}
+        on:change={(e) => {
+          const enabled = e.currentTarget.checked;
+          e.currentTarget.checked = automatic;
+          void preference(enabled);
+        }}
+      />
+      <strong>Ajan skini tamamlayınca MineSkin’e yükle</strong>
+    </label>
+    <p>
+      Tüm projelerde geçerli. Ajan son PNG’yi ve proje adını liste dışı olarak
+      yükler ve bağlantıyı sohbette paylaşır. Bağlantıyı bilenler skini
+      görebilir.
+    </p>
+    {#if preferenceError}<div role="alert" class="feedback warn">
+        {preferenceError}
+      </div>{/if}
+    {#if autoResult?.status === "ready"}
+      {@const url = autoResult.url}
+      <div class="result-head">
+        <Check size={14} /> Ajanın bağlantısı · {autoResult.visibility ===
+        "public"
+          ? "Herkese açık"
+          : "Liste dışı"}
+      </div>
+      <div class="res-row">
+        <code class="res-val">{url}</code>
+        <button
+          class="mini-btn"
+          aria-label="Ajan bağlantısını kopyala"
+          title="Ajan bağlantısını kopyala"
+          on:click={() => copy(url, "MineSkin bağlantısı")}
+          ><Copy size={14} /></button
+        >
+        <button
+          class="mini-btn"
+          aria-label="Ajan bağlantısını aç"
+          title="MineSkin’de aç"
+          on:click={() => openExternal(url)}><ExternalLink size={14} /></button
+        >
+      </div>
+    {:else if autoResult?.status === "uploading" && Date.now() - autoResult.started < 55000}
+      <div class="result-head" role="status">
+        <LoaderCircle size={14} class="spin" /> Ajan yüklüyor…
+      </div>
+    {:else if autoResult}
+      <div class="feedback warn" role="alert">
+        PNG kaydedildi. {autoResult.status === "failed"
+          ? autoResult.error
+          : "Yükleme tamamlanamadı."} Aşağıdan tekrar deneyebilirsin.
+      </div>
+    {/if}
+  </section>
+
   {#if !valid}
     <div class="banner warn" role="alert">
       <AlertTriangle size={15} />
@@ -140,6 +232,7 @@
   {/if}
 
   <form class="form" on:submit|preventDefault={upload}>
+    <strong class="manual-heading">Elle yükle</strong>
     <label class="field">
       <span>Skin adı</span>
       <input
@@ -344,6 +437,48 @@
     color: var(--text);
     background: var(--surface-2);
     border: 1px solid var(--line);
+  }
+  .launch.ready {
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+  .automatic {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 13px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    border-radius: 12px;
+    font-size: 12px;
+  }
+  .automatic:has(input:checked) {
+    border-color: var(--accent);
+    background: var(--tint);
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .toggle input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .automatic p {
+    margin: 0 0 0 25px;
+    color: var(--text-soft);
+    line-height: 1.55;
+  }
+  .manual-heading {
+    font-size: 13px;
   }
   .launch:hover:not(:disabled) {
     background: var(--surface-hover);

@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -297,6 +299,10 @@ try {
   await uploadDialog
     .getByText("/skin url https://minesk.in/demo99", { exact: true })
     .waitFor();
+  const automatic = uploadDialog.getByRole("checkbox", { name: /Ajan skini/ });
+  assert.equal(await automatic.isChecked(), false);
+  await automatic.click();
+  await uploadDialog.locator("input[type=checkbox]:checked:enabled").waitFor();
   await page.screenshot({ path: "test-output/mineskin.png" });
   await btn("MineSkin penceresini kapat").click();
 
@@ -310,6 +316,42 @@ try {
   const bytes = readFileSync(f!);
   assert.deepEqual([...bytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
 
+  // The agent runs independently from the editor. Keep requests on the mock server.
+  const exporter = new Client({ name: "ui-test", version: "1" });
+  try {
+    await exporter.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve("src/mcp.ts")],
+        env: {
+          SKIN_STUDIO_DATA: env.SKIN_STUDIO_DATA,
+          MINESKIN_API_BASE: env.MINESKIN_API_BASE,
+        },
+      }),
+    );
+    const out = await exporter.callTool({
+      name: "export_skin",
+      arguments: { id: 1, revision: 2 },
+    });
+    assert.equal(
+      JSON.parse((out.content as { text: string }[])[0].text).mineSkin.url,
+      "https://minesk.in/demo99",
+    );
+  } finally {
+    await exporter.close();
+  }
+  await page.getByTitle("Ajanın MineSkin bağlantısı hazır").waitFor();
+  await page.reload();
+  await rev(2);
+  await btn("MineSkin'e yükle").click();
+  await uploadDialog.locator("input[type=checkbox]:checked:enabled").waitFor();
+  await btn("Ajan bağlantısını kopyala").waitFor();
+  await uploadDialog.screenshot({ path: "test-output/agent-upload.png" });
+  await automatic.click();
+  await uploadDialog
+    .locator("input[type=checkbox]:not(:checked):enabled")
+    .waitFor();
+  await btn("MineSkin penceresini kapat").click();
   // Project management, safe duplicates, history and backups.
   await btn("Proje yönetimi").click();
   await page.getByLabel("Proje adı").fill("Deneme");

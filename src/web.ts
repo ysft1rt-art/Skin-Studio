@@ -37,7 +37,7 @@ function writeEvents(payload: string) {
   }
 }
 function broadcast(source: "ui" | "agent") {
-  const list = db.list();
+  const list = db.list(false, true);
   writeEvents(
     `data: ${JSON.stringify({ source, projects: list, ts: Date.now() })}\n\n`,
   );
@@ -145,6 +145,7 @@ const commands = z.discriminatedUnion("cmd", [
     .object({
       cmd: z.literal("settings"),
       agentsSeen: z.literal(true).optional(),
+      autoMineSkin: z.boolean().optional(),
       theme: z.string().refine(isThemeSetting).optional(),
       active: id.optional(),
     })
@@ -232,9 +233,12 @@ async function run(c: z.infer<typeof commands>) {
       return db.update(c.id, c.revision, c.action);
     case "settings":
       if (c.agentsSeen) db.setSetting("agentsSeen", "1");
+      if (c.autoMineSkin !== undefined)
+        db.setSetting("autoMineSkin", c.autoMineSkin ? "1" : "0");
       if (c.theme) db.setSetting("theme", c.theme);
       if (c.active) db.setSetting("active", String(c.active));
       return {
+        autoMineSkin: db.setting("autoMineSkin") === "1",
         active: Number(db.setting("active")) || null,
         theme: db.setting("theme"),
       };
@@ -343,7 +347,7 @@ const server = createServer(async (req, res) => {
       Connection: "keep-alive",
     });
     res.write(
-      `data: ${JSON.stringify({ source: "init", projects: db.list(), ts: Date.now() })}\n\n`,
+      `data: ${JSON.stringify({ source: "init", projects: db.list(false, true), ts: Date.now() })}\n\n`,
     );
     const currentActivity = db.getAgentActivity();
     if (currentActivity) {
@@ -403,7 +407,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (path === "/api") {
-      res.end(JSON.stringify(db.list()));
+      res.end(JSON.stringify(db.list(false, true)));
       return;
     }
     const prevReq = /^\/api\/(\d+)\/prev$/.exec(path);

@@ -46,6 +46,14 @@ Tek çağrıda karakter ve PNG için şu isteği deneyebilirsin.
 
 Ajan, editörle aynı proje dosyalarına yerel MCP sunucusu üzerinden erişir. Editör kapalıyken de çalışabilir. Bağlantı için [kurulum rehberine](CONNECT.md), daha ayrıntılı tasarım örnekleri için [tasarım rehberine](DESIGN.md) bakabilirsin.
 
+## Ajanın MineSkin bağlantısını al
+
+Üst çubuktaki **MineSkin** düğmesine bas ve **Ajan skini tamamlayınca MineSkin’e yükle** seçeneğini işaretle. Varsayılan olarak kapalıdır. Tercih aynı veri klasöründeki tüm projeler için kaydedilir. Editör kapalıyken de geçerlidir.
+
+Ajan son PNG’yi dışa aktardığında Skin Studio dosyayı yerel olarak kaydeder ve proje adıyla MineSkin’e **liste dışı** yükler. Bağlantıyı bilenler skini görebilir. Ajan bağlantıyı sohbet yanıtında paylaşır. Güncel sürümün bağlantısını MineSkin penceresinden de açabilir veya kopyalayabilirsin.
+
+Taslaklar, önizlemeler ve editördeki **PNG indir** düğmesi otomatik yüklemeyi başlatmaz. Elle yükleme için seçtiğin görünürlük otomatik yüklemeyi değiştirmez. Yükleme başarısız olursa yerel PNG korunur. Özelliği kapatmak önceki paylaşımları silmez.
+
 ## Projeler ve yedekler
 
 Üst çubuktaki **klasör simgesi** proje yönetimini açar.

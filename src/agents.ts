@@ -169,7 +169,8 @@ Kullanıcı Minecraft skini oluşturma, düzenleme, yeniden stillendirme, fotoğ
 3. Üretilmiş karakterde edit_character ile yalnızca istenen ayarları gönder. revision değerini kullan. Taslakta değişen parçaları, preview:full ile tüm modeli incele.
 4. Diğer projelerde list_projects, inspect_skin ve gerekirse read_part ile hedefi doğrula. import_username oyuncu skinini alır. compose_skin çoklu piksel ve efekt adımlarını birleştirir. Kilitleri koru.
 5. errors dışa aktarımı engeller. warnings listesini gözden geçir. suggestions isteğe bağlıdır. Gerektiğinde repair_skin ile onar. Dosya yolu zaten döndüyse tekrar export_skin çağırma.
-6. Parçalar için list_assets ve saved_asset, ayrıntılı rehber için get_design_guide kullan.
+6. Tamamlanan skin için son çağrıda export:true kullan veya export_skin çağır. Taslakları dışa aktarma. Kullanıcı yerel kalmasını isterse localOnly:true gönder. mineSkin.url dönerse yanıtında tıklanabilir bağlantıyı paylaş. mineSkin.error varsa yerel PNG yoluyla birlikte hatayı bildir.
+7. Parçalar için list_assets ve saved_asset, ayrıntılı rehber için get_design_guide kullan.
 `;
 function skillContent(agent: Agent) {
   const description =
