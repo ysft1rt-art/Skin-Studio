@@ -201,6 +201,15 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
     key: 0,
   });
   assert.equal((await call("list_assets", {})).saved[0].name, "Test");
+  await call("generate_skin", { name: "Missing", saved: ["unknown"] }, b, true);
+  const reused = await call("generate_skin", {
+    name: "Reuse",
+    model: "slim",
+    saved: ["Test"],
+    render: false,
+  });
+  assert.equal(reused.layers["saved:Test"], 8);
+  assert.ok(reused.valid);
   await call("saved_asset", {
     action: "apply",
     name: "Test",
@@ -250,7 +259,7 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
     b,
     true,
   );
-  assert.equal((await call("list_projects", {})).projects.length, 3);
+  assert.equal((await call("list_projects", {})).projects.length, 4);
   await call("apply_operations", {
     id,
     revision: 6,

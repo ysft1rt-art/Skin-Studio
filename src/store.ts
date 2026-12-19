@@ -251,9 +251,17 @@ export function create(
     return metaById(id);
   });
 }
-export function generate(name: string, model: Model, recipe: Recipe) {
+export function generate(
+  name: string,
+  model: Model,
+  recipe: Recipe,
+  saved: string[] = [],
+) {
   return atomic(() => {
     const stack = characterLayers(model, recipe);
+    if (saved.length + stack.length > 24)
+      throw Error("En fazla 24 tasarım katmanı");
+    for (const item of saved) stack.push(loadAsset(item, model, stack.length));
     const pixels = composite(stack);
     const m = create(name, model, pixels);
     db.prepare("INSERT INTO artwork VALUES(?,0,?)").run(m.id, pack(stack));
@@ -422,6 +430,31 @@ export function savedAssets() {
       model: row.model,
     }));
 }
+function loadAsset(name: string, model: Model, key: number): Sheet {
+  const text = setting(savedPrefix + name);
+  if (!text) throw Error("Parça bulunamadı: " + name);
+  const stored = JSON.parse(text);
+  const [layer] = unpack(stored.stack, empty());
+  layer.key = key;
+  if (stored.model === model) return layer;
+  // Face-local nearest-neighbor conversion keeps seams and cutouts aligned.
+  const pixels = empty(),
+    cut: number[] = [],
+    mask = new Set(layer.cut);
+  for (const dst of surfaces(model)) {
+    const src = rect(stored.model, dst);
+    each(dst, (i, x, y) => {
+      const from = offset(
+        src,
+        Math.floor(((x + 0.5) * src.w) / dst.w),
+        Math.floor(((y + 0.5) * src.h) / dst.h),
+      );
+      pixels.set(layer.pixels.subarray(from, from + 4), i);
+      if (mask.has(from)) cut.push(i);
+    });
+  }
+  return { ...layer, pixels, cut };
+}
 export function useAsset(
   id: number,
   revision: number | undefined,
@@ -433,9 +466,9 @@ export function useAsset(
     const s = get(id);
     if (revision !== undefined && revision !== s.revision)
       throw Error("Sürüm değişti");
-    const old = setting(savedPrefix + name);
     if (action === "save") {
-      if (old) throw Error("Bu parça adı zaten kullanılıyor");
+      if (setting(savedPrefix + name))
+        throw Error("Bu parça adı zaten kullanılıyor");
       const layer = s.stack.find((l) => l.key === key);
       if (!layer) throw Error("Kaydedilecek katmanın key değerini belirt");
       const { pixels, opacity, cut } = layer;
@@ -448,12 +481,11 @@ export function useAsset(
       );
       return { name, model: s.model };
     }
-    if (!old) throw Error("Parça bulunamadı");
-    const stored = JSON.parse(old);
-    if (stored.model !== s.model)
-      throw Error("Kaydedilen parçanın kol modeli farklı");
-    const [layer] = unpack(stored.stack, empty());
-    layer.key = Math.max(...s.stack.map((l) => l.key)) + 1;
+    const layer = loadAsset(
+      name,
+      s.model,
+      Math.max(...s.stack.map((l) => l.key)) + 1,
+    );
     return update(id, s.revision, {
       action: "layers",
       stack: [...s.stack, layer],

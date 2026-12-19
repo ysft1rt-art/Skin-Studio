@@ -20,6 +20,8 @@ Minecraft için 64×64 Classic ve Slim skinler tasarla, modeli 3B olarak incele 
 
 Bu şekilde veya `generate_skin` ile oluşturduğun karakteri klasör simgesinden **Proje → Karakteri düzenle** ile tekrar açabilirsin. Elle boyadığın pikseller ve kendi eklediğin katmanlar korunur. Stil düğmeleri yeni bir kombinasyon seçer. Tek parçayı değiştirmek için ilgili açılır menüyü kullan.
 
+Seçili tasarım katmanını **Proje → Parça kütüphanesi** üzerinden adlandırıp kaydet. Başka bir projede aynı menüden parçayı seçip **Parçayı ekle** düğmesine bas. Classic ve Slim arasında geçişte kol genişliği uyarlanır. Bir piksel inceliğindeki desenleri dönüşümden sonra kontrol et.
+
 ## Elle düzenle
 
 **Kalem** aracını ve rengini seç. 3B modelde, 2B haritada veya soldaki yüzey ızgarasında tıkla ya da sürükle. **Damlalık** renk alır ve kaleme döner. **Silgi** seçili tasarım katmanındaki pikselleri şeffaflaştırır. Alttaki renkler görünebilir.

@@ -166,6 +166,11 @@ server.registerTool(
       name,
       model: model.optional(),
       reference: z.string().min(1).max(1024).optional(),
+      saved: z
+        .array(name)
+        .max(16)
+        .optional()
+        .describe("Saved asset names, bottom to top"),
       regions: z.array(referenceRegion).min(1).max(12).optional(),
       preview: z.enum(["draft", "full"]).optional(),
       ...recipeFields,
@@ -181,6 +186,7 @@ server.registerTool(
         render: preview = true,
         export: save,
         reference,
+        saved,
         preview: mode,
         regions,
         ...fields
@@ -189,7 +195,12 @@ server.registerTool(
         ? analyzeReferencePhoto(reference, regions)
         : undefined;
       const recipe = { ...ref?.meta.match, ...fields };
-      const { pixels, stack, pos, ...m } = db.generate(name, model, recipe);
+      const { pixels, stack, pos, ...m } = db.generate(
+        name,
+        model,
+        recipe,
+        saved,
+      );
       const { valid, warnings, errors, suggestions } = inspect(model, pixels);
       const path = save ? db.save(m.id, m.revision) : undefined;
       const meta = {
@@ -200,7 +211,9 @@ server.registerTool(
         suggestions,
         path,
         portrait: ref ? { confidence: ref.meta.confidence, recipe } : undefined,
-        layers: Object.fromEntries(stack.map((l) => [l.slot!, l.key])),
+        layers: Object.fromEntries(
+          stack.map((l) => [l.slot ?? "saved:" + l.name, l.key]),
+        ),
       };
       if (!preview) return result(meta);
       const view = characterPreview(
@@ -666,7 +679,7 @@ server.registerTool(
   "saved_asset",
   {
     description:
-      "Save a design sheet by key under a new name, or apply a saved sheet as a new layer to a matching arm model. See list_assets.",
+      "Save a design sheet by key under a new name, or apply a saved sheet to either arm model. generate_skin also accepts saved names. See list_assets.",
     inputSchema: {
       ...changeOptional,
       action: z.enum(["save", "apply"]),
@@ -824,7 +837,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `generate_skin aracını reference="${photoPath}" ve model="${model ?? "classic"}" ile çalıştır. ${notes ? "İstenen ayrıntılar "+notes : ""} Fotoğrafla önizlemeyi karşılaştır. Özellikle düşük güvenli saç, gözlük, sakal ve giysi tahminlerini kontrol et. Gerekirse analyze_reference ile alanları düzelt ve edit_character ile sadece gerekli değişiklikleri gönder. Son adımda export:true veya export_skin ile PNG kaydet.`,
+          text: `generate_skin aracını reference="${photoPath}" ve model="${model ?? "classic"}" ile çalıştır. ${notes ? "İstenen ayrıntılar " + notes : ""} Fotoğrafla önizlemeyi karşılaştır. Özellikle düşük güvenli saç, gözlük, sakal ve giysi tahminlerini kontrol et. Gerekirse analyze_reference ile alanları düzelt ve edit_character ile sadece gerekli değişiklikleri gönder. Son adımda export:true veya export_skin ile PNG kaydet.`,
         },
       },
     ],

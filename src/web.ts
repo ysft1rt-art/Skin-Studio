@@ -71,6 +71,15 @@ async function backgroundUpdateCheck() {
 const commands = z.discriminatedUnion("cmd", [
   z
     .object({
+      cmd: z.literal("asset"),
+      ...change,
+      name,
+      action: z.enum(["save", "apply"]),
+      key: z.number().int().nonnegative().optional(),
+    })
+    .strict(),
+  z
+    .object({
       cmd: z.literal("character"),
       name,
       model,
@@ -197,6 +206,8 @@ async function run(c: z.infer<typeof commands>) {
       });
     case "sheet":
       return db.update(c.id, c.revision, c.op);
+    case "asset":
+      return db.useAsset(c.id, c.revision, c.action, c.name, c.key);
     case "character":
       return { id: db.generate(c.name, c.model, c.recipe).id };
     case "customize":
@@ -230,6 +241,7 @@ async function run(c: z.infer<typeof commands>) {
     case "library":
       return {
         data: db.home,
+        saved: db.savedAssets(),
         version: pkg.version,
         archived: db.list(true),
         backups: db.snapshots(),
@@ -369,6 +381,7 @@ const server = createServer(async (req, res) => {
         parsed.cmd === "sheet" ||
         parsed.cmd === "create" ||
         parsed.cmd === "character" ||
+        parsed.cmd === "asset" ||
         parsed.cmd === "customize" ||
         parsed.cmd === "import_png" ||
         parsed.cmd === "import_username" ||

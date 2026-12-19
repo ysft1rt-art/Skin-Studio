@@ -452,6 +452,11 @@ try {
   await page.getByLabel("Saç modeli").selectOption("curly");
   await btn("Değişiklikleri uygula").click();
   await rev(2);
+  await btn("Proje yönetimi").click();
+  await page.getByLabel("Parça adı").fill("Test parçası");
+  await btn("Katmanı kaydet").click();
+  await btn("Parçayı ekle").click();
+  await rev(3);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Proje yönetimi").click();

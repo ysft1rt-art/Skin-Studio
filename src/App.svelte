@@ -1108,6 +1108,7 @@
     <Projects
       bind:this={projectsPanel}
       active={m}
+      layerKey={selected}
       {stack}
       {refresh}
       openReleases={releases}

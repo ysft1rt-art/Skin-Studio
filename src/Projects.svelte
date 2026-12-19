@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Archive,
+    Layers,
     FolderOpen,
     Copy,
     History,
@@ -21,6 +22,9 @@
   import type { Recipe } from "./character.ts";
   import type { Sheet } from "./design.ts";
   export let stack: Sheet[];
+  export let layerKey: number;
+  let assetName = "",
+    savedName = "";
   let recipe: Recipe = {},
     editing: Recipe | undefined;
   import Logo from "./Logo.svelte";
@@ -52,6 +56,7 @@
   let info:
     | {
         data: string;
+        saved: { name: string; model: Model }[];
         version: string;
         archived: Meta[];
         backups: { name: string; size: number; time: number }[];
@@ -96,6 +101,28 @@
       busy = false;
     }
   }
+  function partAction(action: "save" | "apply") {
+    void run(async () => {
+      if (!selected) return;
+      const item = action === "save" ? assetName.trim() : savedName;
+      await api("asset", {
+        action,
+        id: selected.id,
+        revision: selected.revision,
+        name: item,
+        key: layerKey,
+      });
+      if (action === "apply") {
+        await refresh(selected.id);
+        dialog.close();
+        return;
+      }
+      info = await api("library");
+      savedName = item;
+      assetName = "";
+      message = "Parça kaydedildi.";
+    });
+  }
   function show(i: number) {
     void run(async () => {
       tab = i;
@@ -104,6 +131,7 @@
       name = active?.name ?? "";
       history = undefined;
       info = await api("library");
+      savedName = info?.saved[0]?.name ?? "";
       await refreshUpdate();
       if (i === 2 && selected)
         history = await api("timeline", { id: selected.id });
@@ -475,6 +503,45 @@
             on:click={() => (editing = { ...stack[0].recipe })}
             >Karakteri düzenle</button
           >
+        {/if}
+      </section>
+    {/if}
+    {#if info && !editing && selected.id === active?.id}
+      <section class="card" aria-label="Parça kütüphanesi">
+        <h3><Layers size={15} />Parça kütüphanesi</h3>
+        <form class="line" on:submit|preventDefault={() => partAction("save")}>
+          <input
+            placeholder="Parça adı"
+            aria-label="Parça adı"
+            maxlength="60"
+            bind:value={assetName}
+          />
+          <button disabled={busy || !assetName.trim()} class="action"
+            >Katmanı kaydet</button
+          >
+        </form>
+        <small
+          >Seçili katman · {stack.find((l) => l.key === layerKey)?.name}</small
+        >
+        {#if info.saved.length}
+          <div class="line">
+            <div class="field-select">
+              <Select
+                label="Kayıtlı parçalar"
+                variant="field"
+                bind:value={savedName}
+                options={info.saved.map((a) => ({
+                  value: a.name,
+                  label: a.name + " · " + a.model,
+                }))}
+              />
+            </div>
+            <button
+              class="action"
+              disabled={busy || !savedName}
+              on:click={() => partAction("apply")}>Parçayı ekle</button
+            >
+          </div>
         {/if}
       </section>
     {/if}
