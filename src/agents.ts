@@ -163,13 +163,13 @@ const skillBody = `${skillMarker}
 
 Kullanıcı Minecraft skini oluşturma, düzenleme, yeniden stillendirme, fotoğraftan veya kullanıcı adından skin çıkarma, 3B önizleme ya da 64×64 PNG dışa aktarma istediğinde ("skin yap", "Minecraft skini oluştur", "karakter skini tasarla", "make/edit a Minecraft skin") harici araç aramadan veya özel çizim scripti yazmadan **doğrudan bağlı \`skin-studio\` MCP sunucusunu kullan**.
 
-## Hızlı İş Akışı
-1. **Tariften yeni skin:** Tek çağrıda \`compose_skin\` (\`create: { name, model: "classic" | "slim" }\`) + \`action: "human"\` veya \`action: "asset"\` + \`paint\` (\`band\` / \`rect\` / \`pattern\` / \`symmetry: true\`) + \`effect\` (\`autoShade\`, \`fabric\`, \`denim\`, \`leather\`, \`hair\`) çalıştır.
-2. **Fotoğraftan gerçek kişi skini:** Önce \`analyze_reference\` ile kalibre renkleri ve 5 tonlu paleti çıkar, ardından \`compose_skin\` (\`action: "human"\`, \`preset: "likeness"\`) ile oluştur, gerekirse 1 rötuş turu yap.
-3. **Minecraft kullanıcı adından:** \`import_username\` ile skini çek, yüzü korumak gerekirse \`set_locks\` (\`["head"]\`) uygula, \`compose_skin\` ile düzenle.
-4. **Mevcut projeyi düzenleme:** \`list_projects\` -> \`inspect_skin\` / \`read_part\` -> \`compose_skin\` veya \`apply_operations\`.
-5. **Teslim:** Dönen \`warnings\` listesini kontrol et (dış katmanda yarı saydam piksel varsa \`quantizeOuterAlpha: true\`), ardından \`export_skin\` ile 64×64 PNG olarak kaydet.
-6. İleri düzey tasarım kuralları için \`get_design_guide\` aracını oku.
+## Hızlı iş akışı
+1. Yeni karakter için generate_skin kullan. İsim ve stil yeterli. PNG istendiğinde export:true aynı çağrıda dosyayı kaydeder. Alternatif istenirse preview_variants ile A–D taslaklarını karşılaştır.
+2. Yerel fotoğrafı generate_skin aracının reference alanına mutlak yol olarak ver. Eşleşme tahmindir. Önizlemeyi kontrol et, gerekirse renk bölgeleri için analyze_reference kullan.
+3. Üretilmiş karakterde edit_character ile yalnızca istenen ayarları gönder. revision değerini kullan. Taslakta değişen parçaları, preview:full ile tüm modeli incele.
+4. Diğer projelerde list_projects, inspect_skin ve gerekirse read_part ile hedefi doğrula. import_username oyuncu skinini alır. compose_skin çoklu piksel ve efekt adımlarını birleştirir. Kilitleri koru.
+5. errors dışa aktarımı engeller. warnings listesini gözden geçir. suggestions isteğe bağlıdır. Gerektiğinde repair_skin ile onar. Dosya yolu zaten döndüyse tekrar export_skin çağırma.
+6. Parçalar için list_assets ve saved_asset, ayrıntılı rehber için get_design_guide kullan.
 `;
 function skillContent(agent: Agent) {
   const description =

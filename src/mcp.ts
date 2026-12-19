@@ -795,7 +795,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `Skin Studio ile "${description}" tarifine uygun yeni bir ${model ?? "classic"} Minecraft skini oluştur.\n1) Tek çağrıda compose_skin (create:{name, model:"${model ?? "classic"}"}) kullanarak action:"human" veya uygun hazır parçalarla tabanı kur, üstüne band/rect/pattern/symmetry detayları ve autoShade/doku efektleri ekle.\n2) Dönen 3×2 contact sheet ve warnings listesini incele.\n3) Eksik detayları tek rötuş turunda tamamlayıp export_skin ile kaydet.`,
+          text: `Skin Studio ile "${description}" tarifine uygun yeni bir ${model ?? "classic"} Minecraft skini oluştur. Önce generate_skin ile stili, renkleri ve parçaları seç. PNG için export:true kullan. Alternatif istenmişse önce preview_variants ile seçenekleri göster. Gerekiyorsa edit_character ile tek bir bölgeyi değiştir veya compose_skin ile özel desen ekle. Son görseli ve errors listesini doğrula. Dosya yolu zaten döndüyse tekrar dışa aktarma.`,
         },
       },
     ],
@@ -824,14 +824,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `Gerçek hayattaki bir kişinin fotoğrafından ("${photoPath}") yüksek benzerlikli ve temiz bir ${model ?? "classic"} Minecraft skini oluştur.${notes ? ` Ek notlar: "${notes}".` : ""}
-
-Likeness-First Protokolü:
-1) Fotoğrafı analyze_reference ile incele; önizleme ızgarasına (.2/.4/.6/.8) göre gerekirse skin, hair, eyes, top, bottom, shoes için kesin [x,y,w,h] bölgelerini tekrar örnekleyip calibratedHex ve 5 tonlu ramp'ları al (renkleri göz kararı tahmin etme).
-2) Çizime başlamadan önce kısa bir Benzerlik Özeti belirle: kol modeli (classic/slim), ten alt tonu, alın yüksekliği (foreheadRows: 1|2|3), saç kesimi ve ayrım yönü, kaş kalınlığı, göz stili (gerçekçi yüz için realistic_1px veya realistic_2px), sakal/bıyık, gözlük/aksesuar ve 2–3 imza özellik.
-3) Tek compose_skin çağrısında create:{name, model:"${model ?? "classic"}"} + action:"human" (kalibre hexlerle) + özel detaylar (band/rect/pattern/symmetry) + hafif doku/autoShade uygulayıp preset:"likeness" ile kafa 0..7 piksel cetvelli 3×2 önizlemesini al.
-4) Önizlemeyi fotoğrafla karşılaştır: gözler saçla kapanıyor mu, alın oranı ve yan favoriler/sakal/gözlük sapı doğru sarılmış mı, warnings boş mu? Gerekirse 0..7 cetvelinden tam koordinat okuyup tek hedefli rötuş turu yap (quantizeOuterAlpha:true ile dış katman saydamlığını temizle).
-5) render_skin (preset:"overview") ile tam gövdeyi doğrulayıp export_skin ile kaydet.`,
+          text: `generate_skin aracını reference="${photoPath}" ve model="${model ?? "classic"}" ile çalıştır. ${notes ? "İstenen ayrıntılar "+notes : ""} Fotoğrafla önizlemeyi karşılaştır. Özellikle düşük güvenli saç, gözlük, sakal ve giysi tahminlerini kontrol et. Gerekirse analyze_reference ile alanları düzelt ve edit_character ile sadece gerekli değişiklikleri gönder. Son adımda export:true veya export_skin ile PNG kaydet.`,
         },
       },
     ],

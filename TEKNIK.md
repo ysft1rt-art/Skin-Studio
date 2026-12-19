@@ -38,6 +38,8 @@ Kurulu uygulama ilk çalıştırıldığında önceki kurulumun `studio-data` kl
 
 ### Ajan için kullanım
 
+Yeni karakterlerde `generate_skin`, kısmi değişikliklerde `edit_character` kullan. Katman ayarları sürüme bağlı `artwork` içinde tutulur. Kullanıcının kaydettiği parçalar yerel `settings` tablosundadır. Proje kopyalama ve yedekten proje geri yükleme, bu ortak parça arşivini taşımaz. [Tasarım rehberi](DESIGN.md) tüm hızlı çağrıları örnekler. Aşağıdaki yöntem düşük seviyeli düzenlemeler içindir.
+
 1. `list_projects` ile projeyi bul. Alternatif olarak `create_skin` ile `blank` veya `violet` şablonundan başla. `import_skin` için `imports` içindeki dosya adını veya mutlak PNG yolunu ver.
 2. `inspect_skin` için `geometry: true` ver. `read_face` ile ham pikselleri incele. Sağ ve sol karaktere göredir. Her yüzeyde (0,0) sol üst köşedir. `base` ile `outer` ayrı yüzeylerdir.
 3. `apply_operations` ile 1–256 işlemi tek sürüm olarak gönder. `pattern` satırlarında nokta mevcut pikseli korur. Ayrıca `pixels`, `fill`, `flood`, `mirror`, `replace` desteklenir. Renkler #RRGGBB veya #RRGGBBAA. Silme için #00000000 kullan.
@@ -73,6 +75,8 @@ Veriler `studio-data/studio.sqlite` dosyasında, CLI önizlemeleri `previews` ve
 ## Test
 
 `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` ve ardından `npm.cmd run test:ui` çalıştır. Arayüz testi Edge kullanır ve ayrı bir test veritabanı açar.
+
+Yerel hız ölçümü için `node tests/benchmark.ts` çalıştır. Ayrı bir geçici veritabanı ve açık bir MCP bağlantısıyla dört ısınma turunun ardından iki önizleme kipinde yirmişer kez katmanlı karakter oluşturur. Modelin yanıt üretme ve istemcinin açılma süresi ölçüme dahil değildir.
 
 ## Masaüstü paketi
 

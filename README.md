@@ -14,11 +14,21 @@ Minecraft için 64×64 Classic ve Slim skinler tasarla, modeli 3B olarak incele 
 4. Soldan bir vücut parçası seç. **Ana** ve **Dış** katmanları incele, yürüyüşü görmek için oynat düğmesine bas.
 5. **PNG indir** ile dosyayı bilgisayarına kaydet. Paylaşmak istersen **MineSkin** üzerinden yükleyebilirsin. Varsayılan **Liste dışı** seçeneğinde bağlantıyı bilenler skini görebilir.
 
+## Hızlı karakter oluştur
+
+Üst çubuktaki **+** düğmesine, ardından **Karakter oluştur** seçeneğine bas. Projeyi adlandır, Classic veya Slim seç. Sekiz stilden biriyle başla. Renkleri ve parçaları değiştirirken kaydırıcıyla modeli döndürebilirsin. **Rastgele** yeni bir görünüm önerir. **Varyasyonlar** dört taslağı yan yana gösterir. Yalnızca **Oluştur** ile seçtiğin karakter kaydedilir.
+
+Bu şekilde veya `generate_skin` ile oluşturduğun karakteri klasör simgesinden **Proje → Karakteri düzenle** ile tekrar açabilirsin. Elle boyadığın pikseller ve kendi eklediğin katmanlar korunur. Stil düğmeleri yeni bir kombinasyon seçer. Tek parçayı değiştirmek için ilgili açılır menüyü kullan.
+
 ## Elle düzenle
 
 **Kalem** aracını ve rengini seç. 3B modelde, 2B haritada veya soldaki yüzey ızgarasında tıkla ya da sürükle. **Damlalık** renk alır ve kaleme döner. **Silgi** seçili tasarım katmanındaki pikselleri şeffaflaştırır. Alttaki renkler görünebilir.
 
 **Katmanlar** listesinden üzerinde çalışacağın tasarımı seç. 3B modelde **Yüzey → Ana / Dış** seçimi hangi yüzeye çizileceğini belirler. 2B haritada doğrudan tıkladığın alan düzenlenir. Modeli döndürmek için **Gezin** aracına geç.
+
+**Kova** seçili katmandaki aynı renkte bitişik pikselleri tek yüzey içinde doldurur. **Gölgele** görünür rengi konumuna göre açar veya koyulaştırır. **Simetri** kolları ve bacakları karşı uzva aynalar. **Seç ve kopyala** ile tek yüzeyde bir dikdörtgen sürükle, ardından hedefin sol üst pikseline tıkla. Seçim şeffaf pikselleri de kopyalar.
+
+Kalem için B, kova için G, silgi için E, damlalık için I, gölgeleme için S ve gezinme için V tuşunu kullan. Ctrl+C seçim aracını, Ctrl+V yapıştırma aracını açar.
 
 Her çizgi otomatik kaydedilir. **Ctrl+Z** ve **Ctrl+Y** ortak proje geçmişinde geri ve ileri gider. Ajanın yaptığı değişiklikler de bu geçmişe dahildir.
 
@@ -27,6 +37,10 @@ Her çizgi otomatik kaydedilir. **Ctrl+Z** ve **Ctrl+Y** ortak proje geçmişind
 **Ajanlar** menüsünde Codex, Claude Code, Antigravity, Cursor, Pi, Kimi Code, DeepSeek Harness, Gemini CLI, OpenCode veya Hermes Agent için **Bağla** ve ardından **Test et** düğmesine bas. Ajanı yeniden başlatıp yeni bir sohbette şu örneği dene.
 
 > Skin Studio’da “Yıldız” adında yeni bir Classic proje oluştur. Mor bir ceket tasarla ve ceketin arkasına küçük, beyaz bir yıldız ekle. Ön ve arka görünüşü göster.
+
+Tek çağrıda karakter ve PNG için şu isteği deneyebilirsin.
+
+> generate_skin ile Gece adında Slim bir karakter yap. Koyu sokak stili, buz mavisi gözler, bol kapüşonlu ve kulaklık kullan. PNG'yi de kaydet.
 
 Ajan, editörle aynı proje dosyalarına yerel MCP sunucusu üzerinden erişir. Editör kapalıyken de çalışabilir. Bağlantı için [kurulum rehberine](CONNECT.md), daha ayrıntılı tasarım örnekleri için [tasarım rehberine](DESIGN.md) bakabilirsin.
 

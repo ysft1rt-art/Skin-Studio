@@ -1,13 +1,28 @@
 # Skin Studio • Ajan tasarım rehberi
 
-## Çalışmaya başlamadan
+## En kısa yol
+
+Yeni karakter için `generate_skin` kullan. Örneğin aşağıdaki çağrı katmanlı bir karakter oluşturur, tam önizleme ve 64×64 PNG yolunu birlikte döndürür.
+
+```json
+{"name":"Gece","model":"slim","style":"dark_streetwear","hair":"messy_black","eyes":"ice_blue","outfit":"oversized_hoodie","accessories":["chain","headphones"],"detail":"high","shading":"soft","export":true}
+```
+
+- Yalnızca `name` zorunlu. Varsayılan model Classic, stil `casual`. Diğer stiller `dark_streetwear`, `cyberpunk`, `gothic`, `minimal`, `formal`, `pastel` ve `forest`. Renkler #RRGGBB. `list_assets` saç, göz, kıyafet ve parça seçeneklerini verir.
+- `generate_skin` varsayılan olarak iki açılı taslak döndürür. `render:false` görseli atlar. `preview:"full"` altı açı verir. `export:true` dosya yolunu döndürür ve açık bir önizleme tercihi yoksa tam önizlemeyi seçer. Aynı sürümü yeniden dışa aktarma.
+- Örneğin `edit_character` için `{"id":12,"revision":1,"eyes":"#539863","hair":"long_wavy"}` kullan. Kimliği ve sürümü önceki yanıttan al. Yalnızca değişen ayarları gönder. `accessories:[]` aksesuarları kaldırır. Varsayılan önizleme değişen vücut parçalarını gösterir. Kilitler, elle düzenlenen pikseller ve bağımsız katmanlar korunur. Silinmiş bir karakter katmanına ihtiyaç duyulursa silmeyi geri al. İçe aktarılan veya eski projelerde `compose_skin` kullan.
+- `preview_variants` kayıt yapmadan A–D taslaklarını ve ayarlarını verir. Ortak ayarları en üstte belirt. Kendi seçeneklerin için örneğin `{"skinTone":"#cd916a","options":[{"style":"forest"},{"style":"formal"}]}` gönder. B'nin tarifine A'nın saçını ekleyip `generate_skin` çağırabilirsin.
+- `saved_asset` ile tek katmanı saklamak için `{"action":"save","id":12,"revision":1,"key":4,"name":"Dalga"}` gönder. Aynı kol modelindeki başka bir projeye eklemek için `{"action":"apply","id":21,"revision":2,"name":"Dalga"}` kullan. Adları `list_assets.saved` içinde bulabilirsin.
+- Tek kişilik önden portrede `generate_skin` çağrısına yerel PNG veya JPEG dosyasının mutlak yolunu `reference` olarak ekle. Yan yana karşılaştırmayı incele. Renk ve kontrasttan tahmin edilen özellikler ışık, arka plan, kadraj ve ten tonuna duyarlıdır. `fallback` sabit kutu kullanıldığını belirtir. `regions` verirsen otomatik örnek listesi yerine bu kutular kullanılır. Etiketler `skin`, `hair`, `eyes`, `top`, `bottom`, `shoes`. Açıkça gönderilen ayarlar tahminlerden önceliklidir.
+
+## Piksel düzeyinde çalışırken
 
 - Düzenleme isteğinde önce `list_projects` çağır, projenin `id` değerini bul ve `inspect_skin` ile `valid`, `warnings`, `locks` ve katmanları incele. Classic kolda ön yüz 4×12, Slim kolda 3×12'dir. Karakterin sağı ön görünümde ekranın soludur.
 - Sıfırdan yeni tasarım için **`compose_skin` içinde `create: { name, model }`** kullanarak oluşturma + tasarım + 3×2 önizlemeyi **tek çağrıda** yapabilirsin.
 - Bir parçanın tüm 6 yüzünü okumak için 6 ayrı `read_face` yerine **`read_part`** kullan (ASCII desen + ortak paletle çok daha az token harcar).
 - Her değişiklikte kilitli (`locks`) parçalara dokunma. Kullanıcı izin vermeden kilit açma.
 
-## Hızlı pipeline (`compose_skin` — önerilen)
+## Özel desen ve efektleri birleştirme
 
 Birden fazla adımı tek atomik ve geri alınabilir sürümde uygulamak için `compose_skin` kullan:
 - `create: { name, model, template? }` vererek `id` olmadan tek turda yeni proje açıp tasarlayabilirsin.
@@ -82,9 +97,9 @@ Birden fazla adımı tek atomik ve geri alınabilir sürümde uygulamak için `c
 
 ## Teslim Kontrolü
 
-1. `compose_skin` veya `inspect_skin` çıktısındaki `valid: true` ve `warnings: []` değerlerini doğrula:
+1. `valid:true` ve `errors:[]` değerlerini doğrula. `warnings` görsel kontrol gerektirir. `suggestions` isteğe bağlı stil önerileridir. `repair_skin` kilitsiz bölgelerde kayıp ana pikselleri önceki sürümde opaksa geri yükler ve dış katmanda ara saydamlıkları yuvarlar. Düzeltme ayrı bir katmana kaydedilir.
    - Ana katmanda saydam piksel (`nonOpaqueBase`) olmamalı.
    - Dış katmanda yarı saydam piksel varsa `quantizeOuterAlpha: true` uygula.
    - Boş şablon rengi (`#dad6f6`) kalmış iç yüz, gölgesiz tek renk ana yüz veya gözü kapatan dış saç kalmamalı.
 2. `render_skin` ile `preset: "overview"` (ve portrelerde `preset: "likeness"`) görsel olarak kontrol et; gerekirse `preset: "sides"` ile alt/üst/yan yüzlere bak.
-3. `export_skin` ile son sürümü kaydet ve dosya yolunu, kol modelini, öne çıkan detayları kullanıcıya bildir.
+3. Henüz PNG yolu almadıysan `export_skin` ile son sürümü kaydet ve dosya yolunu, kol modelini, öne çıkan detayları kullanıcıya bildir.
