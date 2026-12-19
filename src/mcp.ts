@@ -40,6 +40,7 @@ import {
   render,
   renderAngles,
   renderContactSheet,
+  characterPreview,
   sideBySide,
   contactPresetTiles,
   drawHeadGrid,
@@ -160,12 +161,13 @@ server.registerTool(
   "generate_skin",
   {
     description:
-      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Pass reference as absolute PNG/JPEG path for local portrait matching with comparison. Explicit settings override guesses. Colors are #RRGGBB. Set export:true for a finished PNG.",
+      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Pass reference as absolute PNG/JPEG path for local portrait matching with comparison. Explicit settings override guesses. Colors are #RRGGBB. Defaults to a fast draft, preview:full for all views. export:true saves a finished PNG and defaults to full preview.",
     inputSchema: {
       name,
       model: model.optional(),
       reference: z.string().min(1).max(1024).optional(),
       regions: z.array(referenceRegion).min(1).max(12).optional(),
+      preview: z.enum(["draft", "full"]).optional(),
       ...recipeFields,
       render: z.boolean().optional(),
       export: z.boolean().optional(),
@@ -179,6 +181,7 @@ server.registerTool(
         render: preview = true,
         export: save,
         reference,
+        preview: mode,
         regions,
         ...fields
       } = a;
@@ -200,7 +203,11 @@ server.registerTool(
         layers: Object.fromEntries(stack.map((l) => [l.slot!, l.key])),
       };
       if (!preview) return result(meta);
-      const view = renderContactSheet(model, pixels);
+      const view = characterPreview(
+        model,
+        pixels,
+        mode ?? (ref || save ? "full" : "draft"),
+      );
       const sheet = ref ? sideBySide(ref.preview, view) : view;
       return {
         content: [
@@ -215,9 +222,10 @@ server.registerTool(
   "edit_character",
   {
     description:
-      "Patch only supplied generate_skin settings, e.g. hair and eyes, keeping manual pixel edits and custom layers. Pass accessories:[] to clear. Undoable.",
+      "Patch only supplied generate_skin settings, e.g. hair and eyes, keeping manual pixel edits and custom layers. Pass accessories:[] to clear. Returns only changed body parts by default. Set preview:full or export:true for final review. Undoable.",
     inputSchema: {
       ...changeOptional,
+      preview: z.enum(["changed", "draft", "full"]).optional(),
       ...recipeFields,
       render: z.boolean().optional(),
       export: z.boolean().optional(),
@@ -230,6 +238,7 @@ server.registerTool(
         revision,
         render: preview = true,
         export: save,
+        preview: mode,
         ...patch
       } = a;
       const { pixels, model, stack, pos, ...m } = db.customize(
@@ -249,7 +258,13 @@ server.registerTool(
         path: save ? db.save(id, m.revision) : undefined,
       };
       if (!preview) return result(meta);
-      const sheet = renderContactSheet(model, pixels);
+      if (!m.changed.length && mode === "changed") return result(meta);
+      const sheet = characterPreview(
+        model,
+        pixels,
+        mode ?? (save ? "full" : "changed"),
+        m.changed,
+      );
       return {
         content: [
           text(meta),
@@ -491,6 +506,7 @@ server.registerTool(
         .optional(),
       steps: z.array(batchStep).min(1).max(32),
       quantizeOuterAlpha: z.boolean().optional(),
+      preview: z.enum(["draft", "full"]).optional(),
       render: z.boolean().optional(),
       preset: contactPreset.optional(),
       background: backdrop.optional(),
@@ -512,6 +528,7 @@ server.registerTool(
         contactPresetTiles(a.preset ?? "overview"),
         a.hideOuter ?? false,
         a.background ?? "neutral",
+        a.preview === "draft",
       );
       return {
         content: [
@@ -559,6 +576,7 @@ server.registerTool(
       focus: part.optional(),
       hideOuter: z.boolean().optional(),
       contactSheet: z.boolean().optional(),
+      preview: z.enum(["draft", "full"]).optional(),
       preset: contactPreset.optional(),
       grid: z.boolean().optional(),
       background: backdrop.optional(),
@@ -585,6 +603,7 @@ server.registerTool(
           tiles,
           a.hideOuter ?? false,
           a.background ?? "neutral",
+          a.preview === "draft",
         );
         return {
           content: [
@@ -606,14 +625,15 @@ server.registerTool(
           text({ revision, views }),
           ...views.map((key) => {
             const [yaw, pitch] = renderAngles[key],
-              width = 320,
-              height = a.focus ? 320 : 448;
+              width = a.preview === "draft" ? 160 : 320,
+              height = a.focus ? width : width * 1.4;
             const out = render(model, pixels, {
               width,
               height,
               yaw,
               pitch,
               focus: a.focus,
+              previewOnly: true,
               hideOuter: a.hideOuter,
             }).data;
             if (a.grid && a.focus === "head" && ORTHO_HEAD_VIEWS.has(key)) {

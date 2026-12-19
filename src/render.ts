@@ -21,6 +21,7 @@ export type View = {
   hidden?: Part[];
   hideOuter?: boolean;
   pick?: Layer;
+  previewOnly?: boolean;
   stride?: number;
   focus?: Part;
   panX?: number;
@@ -41,9 +42,10 @@ export function render(model: Model, p: Pixels, view: View) {
   } = view;
   const data = new Uint8ClampedArray(W * H * 4);
   const depth = new Float32Array(W * H).fill(-Infinity);
-  const hitZ = new Float32Array(W * H).fill(-Infinity);
-  const hits = new Int32Array(W * H).fill(-1);
-  const visible = new Int32Array(W * H).fill(-1);
+  const size = view.previewOnly ? 0 : W * H;
+  const hitZ = new Float32Array(size).fill(-Infinity);
+  const hits = new Int32Array(size).fill(-1);
+  const visible = new Int32Array(size).fill(-1);
   const refs: Hit[] = [];
   const box = boxes(model);
   const scale = Math.min(W / (focus ? 15 : 25), H / (focus ? 16 : 37)) * zoom;
@@ -126,8 +128,9 @@ export function render(model: Model, p: Pixels, view: View) {
         if ((face === "bottom" ? -det : det) < 0.0001) continue;
         const r = rect(model, { part, face, layer });
         const start = refs.length;
-        for (let y = 0; y < r.h; y++)
-          for (let x = 0; x < r.w; x++) refs.push({ r, x, y });
+        if (size)
+          for (let y = 0; y < r.h; y++)
+            for (let x = 0; x < r.w; x++) refs.push({ r, x, y });
         const x0 = Math.max(
             0,
             Math.floor(ox + Math.min(0, ux) + Math.min(0, vx)),
@@ -165,7 +168,7 @@ export function render(model: Model, p: Pixels, view: View) {
             }
             if (z <= depth[j] || !p[i + 3]) continue;
             depth[j] = z;
-            visible[j] = id;
+            if (size) visible[j] = id;
             const k = j * 4,
               alpha = p[i + 3] / 255,
               bg = ((1 - alpha) * data[k + 3]) / 255;
@@ -442,15 +445,32 @@ export function sideBySide(...items: Preview[]): Preview {
   }
   return { width, height, data };
 }
+export function characterPreview(
+  model: Model,
+  p: Pixels,
+  mode: "full" | "draft" | "changed",
+  changed: Part[] = [],
+) {
+  if (mode === "full") return renderContactSheet(model, p);
+  const views: ContactTile[] =
+    mode === "changed" && changed.length
+      ? changed.flatMap((focus) => [
+          { view: "threeQuarter" as const, focus },
+          { view: "rear" as const, focus },
+        ])
+      : [{ view: "threeQuarter" }, { view: "back" }];
+  return renderContactSheet(model, p, views, false, "neutral", true);
+}
 export function renderContactSheet(
   model: Model,
   p: Pixels,
   tiles: ContactTile[] = contactPresetTiles("overview"),
   hideOuter = false,
   background: Backdrop = "neutral",
+  draft = false,
 ) {
-  const cellW = tiles.length > 4 ? 240 : 280,
-    cellH = tiles.length > 4 ? 290 : 340,
+  const cellW = draft ? 152 : tiles.length > 4 ? 240 : 280,
+    cellH = draft ? 192 : tiles.length > 4 ? 290 : 340,
     pad = 8;
   const cols = tiles.length === 1 ? 1 : tiles.length > 4 ? 3 : 2;
   const rows = Math.ceil(tiles.length / cols);
@@ -476,6 +496,7 @@ export function renderContactSheet(
       yaw,
       pitch,
       focus: tile.focus,
+      previewOnly: true,
       hideOuter,
     }).data;
     const [bgR, bgG, bgB] = theme.cell;

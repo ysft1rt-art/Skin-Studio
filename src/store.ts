@@ -16,6 +16,7 @@ import { PNG } from "pngjs";
 import {
   empty,
   inspect,
+  changedParts,
   each,
   surfaces,
   offset,
@@ -46,7 +47,14 @@ export const input = join(home, "imports"),
 export function encode(p: Pixels, width = 64, height = 64) {
   const png = new PNG({ width, height });
   png.data = Buffer.from(p);
-  return PNG.sync.write(png);
+  // Flat-color previews compress well without searching five filters per row.
+  return width === 64 && height === 64
+    ? PNG.sync.write(png)
+    : PNG.sync.write(png, {
+        filterType: 0,
+        deflateLevel: 3,
+        deflateStrategy: 0,
+      });
 }
 function upgradeLegacySkin(data: Uint8Array): Pixels {
   const out = empty();
@@ -246,9 +254,10 @@ export function create(
 export function generate(name: string, model: Model, recipe: Recipe) {
   return atomic(() => {
     const stack = characterLayers(model, recipe);
-    const m = create(name, model, composite(stack));
+    const pixels = composite(stack);
+    const m = create(name, model, pixels);
     db.prepare("INSERT INTO artwork VALUES(?,0,?)").run(m.id, pack(stack));
-    return get(m.id);
+    return { ...m, stack, pixels, pos: 0 };
   });
 }
 export function customize(
@@ -260,8 +269,18 @@ export function customize(
   return atomic(() => {
     const s = get(id);
     const stack = reviseCharacter(s.model, s.stack, patch, replace);
-    update(id, revision ?? s.revision, { action: "layers", stack });
-    return get(id);
+    const meta = update(id, revision ?? s.revision, {
+      action: "layers",
+      stack,
+    });
+    const pixels = composite(stack);
+    return {
+      ...meta,
+      stack,
+      pixels,
+      changed: changedParts(s.model, s.pixels, pixels),
+      pos: s.pos + 1,
+    };
   });
 }
 export function update(

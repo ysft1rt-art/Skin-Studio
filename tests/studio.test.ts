@@ -164,6 +164,7 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
     b,
   );
   assert.equal(patched.recipe.hair, "long_straight");
+  assert.deepEqual(patched.changed, ["head", "body"]);
   assert.equal(
     (
       await call("read_face", {
@@ -183,11 +184,15 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
   );
   await call("set_locks", { id: generated.id, locks: ["head"] });
   await call("edit_character", { id: generated.id, hair: "bald" }, b, true);
-  await call("edit_character", {
+  const pants = await call("edit_character", {
     id: generated.id,
     pantsColor: "#445577",
-    render: false,
   });
+  assert.deepEqual(pants.changed, ["rightLeg", "leftLeg"]);
+  assert.equal(
+    PNG.sync.read(Buffer.from(pants.images[0].data, "base64")).width,
+    328,
+  );
   await call("set_locks", { id: generated.id, locks: [] });
   await call("saved_asset", {
     action: "save",

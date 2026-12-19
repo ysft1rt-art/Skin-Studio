@@ -77,11 +77,32 @@ export type DocumentData = Meta & { pixels: number[] };
 export const empty = () => new Uint8ClampedArray(64 * 64 * 4);
 export const offset = (r: Rect, x: number, y: number) =>
   ((r.v + y) * 64 + r.u + x) * 4;
+const hexByte = Array.from({ length: 256 }, (_, v) =>
+  v.toString(16).padStart(2, "0"),
+);
 export const hex = (p: Pixels, i: number) =>
   "#" +
-  Array.from(p.subarray(i, i + (p[i + 3] === 255 ? 3 : 4)), (c) =>
-    c.toString(16).padStart(2, "0"),
-  ).join("");
+  hexByte[p[i]] +
+  hexByte[p[i + 1]] +
+  hexByte[p[i + 2]] +
+  (p[i + 3] === 255 ? "" : hexByte[p[i + 3]]);
+export function changedParts(model: Model, before: Pixels, after: Pixels) {
+  const changed = new Set<Part>();
+  for (const r of surfaces(model)) {
+    if (changed.has(r.part)) continue;
+    each(r, (i) => {
+      if (
+        before[i + 3] !== after[i + 3] ||
+        (after[i + 3] &&
+          (before[i] !== after[i] ||
+            before[i + 1] !== after[i + 1] ||
+            before[i + 2] !== after[i + 2]))
+      )
+        changed.add(r.part);
+    });
+  }
+  return [...changed];
+}
 export function rgba(c: string) {
   if (!/^#[\da-f]{6}([\da-f]{2})?$/i.test(c)) throw Error("Geçersiz renk");
   return [1, 3, 5, 7].map((i) =>
