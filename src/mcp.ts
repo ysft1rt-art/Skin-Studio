@@ -1,3 +1,5 @@
+import { characterPixels } from "./character.ts";
+import { recipeFields } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -48,7 +50,7 @@ import { preset } from "./preset.ts";
 const SERVER_INSTRUCTIONS = [
   "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
-  "Fastest pipeline: call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
+  "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
   "Real-life person photo workflow: 1) Call analyze_reference on the local PNG/JPEG photo to extract calibrated hexes & 5-tone hue-shifted ramps (no hex guessing). 2) Build the full person in 1 compose_skin call using action:'human' + custom paint details, with preset:'likeness' or 'overview' (includes 0..7 head pixel grid). 3) Fix any reported inspect warnings or likeness details in 1 polish pass (use quantizeOuterAlpha:true if semi-transparent outer pixels appear). 4) Call export_skin.",
   "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Check warnings returned by compose_skin/inspect_skin before exporting.",
 ].join("\n");
@@ -116,6 +118,44 @@ server.registerTool(
       "List local skins, ids, locks and current revisions. Also returns the import directory.",
   },
   async () => result({ projects: db.list(), imports: db.input }),
+);
+
+server.registerTool(
+  "generate_skin",
+  {
+    description:
+      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Colors are #RRGGBB. Set export:true for a finished PNG.",
+    inputSchema: {
+      name,
+      model: model.optional(),
+      ...recipeFields,
+      render: z.boolean().optional(),
+      export: z.boolean().optional(),
+    },
+  },
+  async (a) =>
+    withActivity("generate_skin", () => {
+      const {
+        name,
+        model = "classic",
+        render: preview = true,
+        export: save,
+        ...recipe
+      } = a;
+      const pixels = characterPixels(model, recipe);
+      const m = db.create(name, model, pixels);
+      const { valid, warnings } = inspect(model, pixels);
+      const path = save ? db.save(m.id, m.revision) : undefined;
+      const meta = { ...m, valid, warnings, path };
+      if (!preview) return result(meta);
+      const sheet = renderContactSheet(model, pixels);
+      return {
+        content: [
+          text(meta),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -326,7 +366,7 @@ server.registerTool(
   "compose_skin",
   {
     description:
-      "START HERE whenever the user asks to make, create, design, or edit a Minecraft skin (skin yap / skin oluştur / karakter skini tasarla). All-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
+      "Use for low-level steps and edits to a Minecraft skin (skin yap / skin oluştur / karakter skini tasarla). All-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
     inputSchema: {
       id: id.optional(),
       revision: id.optional(),
@@ -390,7 +430,9 @@ server.registerTool(
     inputSchema: { ...changeOptional, action: z.enum(["undo", "redo"]) },
   },
   async (a) =>
-    withActivity("history", () => result(db.update(a.id, a.revision, a.action))),
+    withActivity("history", () =>
+      result(db.update(a.id, a.revision, a.action)),
+    ),
 );
 
 const keys = Object.keys(renderAngles) as [ViewKey, ...ViewKey[]];
@@ -437,7 +479,7 @@ server.registerTool(
             text({
               revision,
               contactSheet: true,
-              preset: a.views ? "custom" : a.preset ?? "overview",
+              preset: a.views ? "custom" : (a.preset ?? "overview"),
               views: tiles.map((t) =>
                 t.focus ? `${t.focus}:${t.view}` : t.view,
               ),
@@ -479,7 +521,8 @@ server.registerTool(
       "Validate and save 64×64 Minecraft PNG to the studio exports directory. Returns absolute path and original texture. revision is optional.",
     inputSchema: changeOptional,
   },
-  async (a) => withActivity("export_skin", () => resultWithFile(a.id, a.revision)),
+  async (a) =>
+    withActivity("export_skin", () => resultWithFile(a.id, a.revision)),
 );
 
 function resultWithFile(id: number, revision?: number) {
@@ -565,7 +608,8 @@ server.registerPrompt(
 server.registerPrompt(
   "from_username",
   {
-    description: "Import a Minecraft player's skin by username and customize it.",
+    description:
+      "Import a Minecraft player's skin by username and customize it.",
     argsSchema: {
       username: z.string().describe("Minecraft Java username"),
       changes: z.string().describe("What to change on the skin"),
@@ -587,7 +631,8 @@ server.registerPrompt(
 server.registerPrompt(
   "from_description",
   {
-    description: "Create a brand new layered Minecraft skin from a text description.",
+    description:
+      "Create a brand new layered Minecraft skin from a text description.",
     argsSchema: {
       description: z.string().describe("Character appearance description"),
       model: z.enum(["classic", "slim"]).optional(),
@@ -612,8 +657,13 @@ server.registerPrompt(
     description:
       "Turn a real-life person's photo into an accurate, clean, stylized 64×64 Minecraft skin.",
     argsSchema: {
-      photoPath: z.string().describe("Absolute path to the reference PNG/JPEG photo"),
-      notes: z.string().optional().describe("Optional extra details (outfit, model, style)"),
+      photoPath: z
+        .string()
+        .describe("Absolute path to the reference PNG/JPEG photo"),
+      notes: z
+        .string()
+        .optional()
+        .describe("Optional extra details (outfit, model, style)"),
       model: z.enum(["classic", "slim"]).optional(),
     },
   },

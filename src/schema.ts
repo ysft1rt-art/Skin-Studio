@@ -1,3 +1,4 @@
+import { looks, extras } from "./character.ts";
 import { z } from "zod";
 import { faces, faceGroups, parts, partGroups, layers } from "./skin.ts";
 import { library, styles } from "./design.ts";
@@ -28,7 +29,12 @@ export const model = z.enum(["classic", "slim"]),
   face = z.enum(faces),
   faceTarget = z.union([
     face,
-    z.enum(Object.keys(faceGroups) as [keyof typeof faceGroups, ...(keyof typeof faceGroups)[]]),
+    z.enum(
+      Object.keys(faceGroups) as [
+        keyof typeof faceGroups,
+        ...(keyof typeof faceGroups)[],
+      ],
+    ),
     z.array(face).min(1).max(6),
   ]);
 
@@ -37,6 +43,27 @@ export const id = z.number().int().positive();
 export const target = { part, face, layer };
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
 const rgb = z.string().regex(/^#[a-f0-9]{6}$/i);
+export const recipeFields = {
+  style: z
+    .enum(Object.keys(looks) as [keyof typeof looks, ...(keyof typeof looks)[]])
+    .optional(),
+  skinTone: rgb.optional(),
+  hair: z.enum([...humanHairStyles, "messy_black"]).optional(),
+  hairColor: rgb.optional(),
+  eyes: z.union([rgb, z.literal("ice_blue")]).optional(),
+  eyeStyle: z.enum(humanEyeStyles).optional(),
+  beard: z.enum(humanFacialHairStyles).optional(),
+  outfit: z.enum([...humanTopStyles, "oversized_hoodie"]).optional(),
+  topColor: rgb.optional(),
+  accent: rgb.optional(),
+  pants: z.enum(humanBottomStyles).optional(),
+  pantsColor: rgb.optional(),
+  shoes: z.enum(humanFootwearStyles).optional(),
+  shoeColor: rgb.optional(),
+  accessories: z.array(z.enum(extras)).max(10).optional(),
+  detail: z.enum(["simple", "high"]).optional(),
+  shading: z.enum(["flat", "soft", "bold"]).optional(),
+};
 const coord = z.number().int().min(0).max(11);
 const dim = z.number().int().min(1).max(12);
 const xy = { x: coord, y: coord };
@@ -129,7 +156,9 @@ export const humanSpecSchema = z.object({
       style: z.enum(humanHairStyles),
       color: rgb,
       highlightColor: rgb.optional(),
-      foreheadRows: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+      foreheadRows: z
+        .union([z.literal(1), z.literal(2), z.literal(3)])
+        .optional(),
     })
     .optional(),
   face: z

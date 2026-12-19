@@ -84,6 +84,7 @@ export const library = {
   trousers: ["Giysi", "Kumaş pantolon", "#3a3d45", "rightLeg"],
   sneakers: ["Giysi", "Spor ayakkabı", "#2b2d34", "rightLeg"],
   // Aksesuar (11)
+  chain: ["Aksesuar","Zincir","#efd392","body"],
   glasses: ["Aksesuar", "Çerçeve", "#302a43", "head"],
   round_glasses: ["Aksesuar", "Yuvarlak gözlük", "#3a3532", "head"],
   visor: ["Aksesuar", "Vizör", "#00d4ff", "head"],
@@ -261,6 +262,8 @@ export function assetPixels(
         if (y === 5) put(px === 1 ? 0 : 0.12, px === 1 ? white : rgb);
         if (id === "gem" && y === 4 && px === 2) put(-0.42);
         if (id === "dusk" && y === 4 && px === 1) put(-0.25);
+      } else if (id === "chain" && body && front) {
+        if (y === Math.min(x,7-x)+1) put(x%2 ? 0.25 : -0.12);
       } else if (id === "glasses" && head) {
         if (
           (front &&

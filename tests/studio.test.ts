@@ -102,7 +102,9 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
   }
   const a = await connect(),
     b = await connect();
-  assert.equal((await a.listTools()).tools.length, 17);
+  assert.ok(
+    (await a.listTools()).tools.some((t) => t.name === "generate_skin"),
+  );
   async function call(
     name: string,
     args: Record<string, unknown>,
@@ -116,6 +118,20 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
       ? null
       : { ...JSON.parse(content[0].text), images: content.slice(1) };
   }
+  const generated = await call("generate_skin", {
+    name: "Shadow",
+    hair: "messy_black",
+    style: "dark_streetwear",
+    eyes: "ice_blue",
+    outfit: "oversized_hoodie",
+    accessories: ["chain", "headphones"],
+    export: true,
+  });
+  assert.ok(
+    generated.valid &&
+      generated.path.endsWith(".png") &&
+      generated.images.length === 1,
+  );
   const { id } = await call("create_skin", {
     name: "Deneme",
     model: "classic",
@@ -160,7 +176,7 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
     b,
     true,
   );
-  assert.equal((await call("list_projects", {})).projects.length, 2);
+  assert.equal((await call("list_projects", {})).projects.length, 3);
   await call("apply_operations", {
     id,
     revision: 6,

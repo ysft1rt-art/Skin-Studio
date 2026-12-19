@@ -170,7 +170,7 @@ function hashNoise(x: number, y: number, salt: number): number {
  * Generates a complete, gap-free, anatomically shaded 64x64 human Minecraft skin
  * optimized for real-life person likeness and clean pixel-art aesthetics.
  */
-export function humanPixels(model: Model, spec: HumanSpec): Pixels {
+export function humanPixels(model: Model, spec: HumanSpec, options: {detail?:"simple"|"high"; shading?:"flat"|"soft"|"bold"}={}): Pixels {
   const p = empty();
   const skin = rgb3(spec.skinTone);
   const hairStyle = spec.hair?.style ?? "short_fade";
@@ -292,7 +292,9 @@ export function humanPixels(model: Model, spec: HumanSpec): Pixels {
     mode: ToneMode = "standard",
     alpha = 255,
   ) => {
-    const c = shiftTone(base, delta, mode);
+    const contrast = options.shading === "flat" ? 0 : options.shading === "bold" ? 1.5 : options.shading === "soft" ? 0.75 : 1;
+    const tone = options.detail === "simple" ? Math.round(delta * 6) / 6 : delta;
+    const c = shiftTone(base, tone * contrast, mode);
     p[i] = c[0];
     p[i + 1] = c[1];
     p[i + 2] = c[2];
