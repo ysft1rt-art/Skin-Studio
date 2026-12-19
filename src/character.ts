@@ -158,7 +158,7 @@ export function characterLayers(model: Model, r: Recipe): Sheet[] {
   humanPixels(model, spec, {
     layers,
     detail: r.detail,
-    shading: r.shading,
+    shading: r.shading ?? "soft",
   });
   for (const id of r.accessories ?? []) {
     const p = assetPixels(model, id, spec.top?.accentColor);
@@ -177,14 +177,22 @@ export function characterLayers(model: Model, r: Recipe): Sheet[] {
 }
 
 // Three-way pixel merge keeps hand-painted overrides, including erasures.
-export function reviseCharacter(model: Model, stack: Sheet[], patch: Recipe) {
+export function reviseCharacter(
+  model: Model,
+  stack: Sheet[],
+  patch: Recipe,
+  replace = false,
+) {
   const recipe = stack[0].recipe;
   if (!recipe)
     throw Error(
       "Bu projede karakter ayarları yok. generate_skin ile oluşturulan bir proje seç.",
     );
   const old = characterLayers(model, recipe);
-  const fresh = characterLayers(model, { ...recipe, ...patch });
+  const fresh = characterLayers(
+    model,
+    replace ? patch : { ...recipe, ...patch },
+  );
   const updated = stack.map((layer) => {
     if (!layer.slot) return layer;
     const index = slots.indexOf(layer.slot);

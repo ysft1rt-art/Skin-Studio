@@ -1275,7 +1275,11 @@ header.mini {
     border-top: 1px solid var(--line);
   }
 }
+.brushes > * {flex-shrink:0}
 .brushes {
+  max-height:calc(100% - 124px);
+  overflow-y:auto;
+  scrollbar-width:thin;
   top: 50%;
   transform: translateY(-50%);
   left: 16px;

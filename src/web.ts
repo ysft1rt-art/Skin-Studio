@@ -11,7 +11,7 @@ import {
   updateStatus,
 } from "./maintenance.ts";
 import { isThemeId, isThemeSetting } from "./themes.ts";
-import { name, model, editSheet } from "./schema.ts";
+import { name, model, editSheet, recipeFields } from "./schema.ts";
 import { preset } from "./preset.ts";
 import pkg from "../package.json" with { type: "json" };
 import { actions, agentIds, manage, overview } from "./agents.ts";
@@ -71,10 +71,28 @@ async function backgroundUpdateCheck() {
 const commands = z.discriminatedUnion("cmd", [
   z
     .object({
+      cmd: z.literal("character"),
+      name,
+      model,
+      recipe: z.object(recipeFields).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("customize"),
+      ...change,
+      recipe: z.object(recipeFields).strict(),
+    })
+    .strict(),
+  z
+    .object({
       cmd: z.literal("stroke"),
       ...change,
       key: z.number().int().nonnegative(),
-      ops: ops.refine((list) => list.every((op) => op.op === "pixels")),
+      symmetry: z.boolean().optional(),
+      ops: ops.refine((list) =>
+        list.every((op) => op.op === "pixels" || op.op === "flood"),
+      ),
     })
     .strict(),
   z
@@ -175,9 +193,14 @@ async function run(c: z.infer<typeof commands>) {
         action: "paint",
         key: c.key,
         ops: c.ops,
+        symmetry: c.symmetry,
       });
     case "sheet":
       return db.update(c.id, c.revision, c.op);
+    case "character":
+      return { id: db.generate(c.name, c.model, c.recipe).id };
+    case "customize":
+      return { id: db.customize(c.id, c.revision, c.recipe, true).id };
     case "create":
       return db.create(
         c.name,
@@ -185,7 +208,11 @@ async function run(c: z.infer<typeof commands>) {
         preset(c.model, c.template === "blank"),
       );
     case "import_png":
-      return db.create(c.name, c.model, db.decode(Buffer.from(c.png, "base64")));
+      return db.create(
+        c.name,
+        c.model,
+        db.decode(Buffer.from(c.png, "base64")),
+      );
     case "import_username": {
       const skin = await db.fetchMinecraftSkin(c.username);
       return db.create(c.name || skin.name, skin.model, skin.pixels);
@@ -308,7 +335,9 @@ const server = createServer(async (req, res) => {
     );
     const currentActivity = db.getAgentActivity();
     if (currentActivity) {
-      res.write(`event: activity\ndata: ${JSON.stringify(currentActivity)}\n\n`);
+      res.write(
+        `event: activity\ndata: ${JSON.stringify(currentActivity)}\n\n`,
+      );
     }
     sseClients.add(res);
     req.on("close", () => sseClients.delete(res));
@@ -319,7 +348,9 @@ const server = createServer(async (req, res) => {
     if (
       req.method === "POST" &&
       path === "/api" &&
-      req.headers["content-type"]?.toLowerCase().startsWith("application/json") &&
+      req.headers["content-type"]
+        ?.toLowerCase()
+        .startsWith("application/json") &&
       req.headers.origin === origin
     ) {
       const chunks: Buffer[] = [];
@@ -337,6 +368,8 @@ const server = createServer(async (req, res) => {
         parsed.cmd === "stroke" ||
         parsed.cmd === "sheet" ||
         parsed.cmd === "create" ||
+        parsed.cmd === "character" ||
+        parsed.cmd === "customize" ||
         parsed.cmd === "import_png" ||
         parsed.cmd === "import_username" ||
         parsed.cmd === "history" ||

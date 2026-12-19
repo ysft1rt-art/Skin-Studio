@@ -255,10 +255,11 @@ export function customize(
   id: number,
   revision: number | undefined,
   patch: Recipe,
+  replace = false,
 ) {
   return atomic(() => {
     const s = get(id);
-    const stack = reviseCharacter(s.model, s.stack, patch);
+    const stack = reviseCharacter(s.model, s.stack, patch, replace);
     update(id, revision ?? s.revision, { action: "layers", stack });
     return get(id);
   });

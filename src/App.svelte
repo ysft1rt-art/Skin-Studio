@@ -2,6 +2,11 @@
   import { onMount } from "svelte";
   import {
     Pencil,
+    PaintBucket,
+    Scan,
+    ClipboardPaste,
+    FlipHorizontal2,
+    SunMoon,
     Eraser,
     Pipette,
     Undo2,
@@ -58,7 +63,7 @@
   } from "./themes.ts";
   import type { AgentActivity } from "./store.ts";
   import { Stroke } from "./stroke.ts";
-  import { offset, hex } from "./skin.ts";
+  import { offset, hex, apply } from "./skin.ts";
   import { composite, baseSheet, type Sheet } from "./design.ts";
   import {
     parts,
@@ -135,6 +140,11 @@
   let lastAnnouncedAt = 0;
 
   const toolActions: Record<string, string> = {
+    generate_skin: "karakter oluşturuyor",
+    edit_character: "karakteri düzenliyor",
+    preview_variants: "stilleri karşılaştırıyor",
+    repair_skin: "pikselleri onarıyor",
+    saved_asset: "parçaları düzenliyor",
     create_skin: "skin oluşturuyor",
     compose_skin: "skin tasarlıyor",
     apply_operations: "piksel düzenliyor",
@@ -206,7 +216,7 @@
         y: number;
         startX: number;
         startY: number;
-        mode: "rotate" | "pan" | "paint";
+        mode: "rotate" | "pan" | "paint" | "select";
         id: number;
       }
     | undefined;
@@ -216,7 +226,51 @@
     ["draw", "Kalem", Pencil],
     ["erase", "Silgi", Eraser],
     ["pick", "Damlalık", Pipette],
+    ["fill", "Kova", PaintBucket],
+    ["shade", "Gölgele", SunMoon],
+    ["select", "Seç ve kopyala", Scan],
+    ["paste", "Yapıştır", ClipboardPaste],
   ] as const;
+  let symmetry = false,
+    anchor: Hit | undefined,
+    selection: Hit | undefined,
+    clip: string[][] = [];
+  function choose(h: Hit) {
+    if (!anchor || offset(h.r, 0, 0) !== offset(anchor.r, 0, 0)) return;
+    selection = h;
+    const marked = p.slice();
+    for (let y = Math.min(h.y, anchor.y); y <= Math.max(h.y, anchor.y); y++)
+      for (let x = Math.min(h.x, anchor.x); x <= Math.max(h.x, anchor.x); x++) {
+        const i = offset(h.r, x, y);
+        marked.set(
+          [
+            Math.round(p[i] * 0.4 + 80),
+            Math.round(p[i + 1] * 0.4 + 70),
+            Math.round(p[i + 2] * 0.4 + 150),
+            255,
+          ],
+          i,
+        );
+      }
+    draft = marked;
+  }
+  function copySelection() {
+    if (!selection || !anchor) return;
+    const a = anchor,
+      b = selection;
+    clip = Array.from({ length: Math.abs(a.y - b.y) + 1 }, (_, y) =>
+      Array.from({ length: Math.abs(a.x - b.x) + 1 }, (_, x) =>
+        hex(p, offset(a.r, Math.min(a.x, b.x) + x, Math.min(a.y, b.y) + y)),
+      ),
+    );
+    tool = "paste";
+    tell(
+      clip[0].length +
+        " × " +
+        clip.length +
+        " kopyalandı. Yapıştırmak için tıkla.",
+    );
+  }
   let tool: string = "view",
     ink = "#7856ff",
     selected = 0;
@@ -260,9 +314,19 @@
       return;
     }
     if (stroke?.sample(h)) {
+      const painted =
+        symmetry && m
+          ? apply(
+              m.model,
+              stack.find((s) => s.key === selected)!.pixels,
+              [],
+              [...stroke.groups.values()],
+              true,
+            )
+          : stroke.pixels;
       draft = composite(
         stack.map((sheet) =>
-          sheet.key === selected ? { ...sheet, pixels: stroke!.pixels } : sheet,
+          sheet.key === selected ? { ...sheet, pixels: painted } : sheet,
         ),
       );
     }
@@ -454,8 +518,10 @@
         reader.readAsDataURL(file);
       });
       const finalName =
-        file.name.replace(/\.png$/i, "").trim().slice(0, 60) ||
-        "İçe aktarılan";
+        file.name
+          .replace(/\.png$/i, "")
+          .trim()
+          .slice(0, 60) || "İçe aktarılan";
       const created: Meta = await api("/api", {
         cmd: "import_png",
         name: finalName,
@@ -722,10 +788,45 @@
       }
       const sheet = stack.find((s) => s.key === selected);
       if (!sheet) return;
-      stroke = new Stroke(
-        sheet.pixels,
-        tool === "erase" ? "#00000000" : ink.toLowerCase(),
-      );
+      if (tool === "select") {
+        anchor = locate(e, false);
+        if (!anchor) return;
+        choose(anchor);
+      } else if (tool === "fill" || tool === "paste") {
+        const h = locate(e, false);
+        if (!h) return;
+        const {
+          x,
+          y,
+          r: { part, face, layer, w, h: height },
+        } = h;
+        if (
+          tool === "paste" &&
+          (!clip.length || x + clip[0].length > w || y + clip.length > height)
+        ) {
+          tell("Seçim bu alana sığmıyor");
+          return;
+        }
+        const op =
+          tool === "fill"
+            ? { op: "flood", part, face, layer, x, y, color: ink }
+            : {
+                op: "pixels",
+                part,
+                face,
+                layer,
+                points: clip.flatMap((row, j) =>
+                  row.map((color, i) => ({ x: x + i, y: y + j, color })),
+                ),
+              };
+        void edit({ cmd: "stroke", key: selected, symmetry, ops: [op] });
+        return;
+      } else
+        stroke = new Stroke(
+          sheet.pixels,
+          tool === "erase" ? "#00000000" : ink.toLowerCase(),
+          tool === "shade" ? p : undefined,
+        );
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = {
@@ -735,16 +836,23 @@
       startY: e.clientY,
       id: e.pointerId,
       mode: paint
-        ? "paint"
+        ? tool === "select"
+          ? "select"
+          : "paint"
         : flat || e.shiftKey || e.button === 1 || e.button === 2
           ? "pan"
           : "rotate",
     };
-    if (paint) mark(e);
+    if (drag.mode === "paint") mark(e);
   }
 
   function move(e: PointerEvent) {
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.mode === "select") {
+      const h = locate(e, false);
+      if (h) choose(h);
+      return;
+    }
     if (drag.mode === "paint") return mark(e);
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
@@ -764,7 +872,15 @@
     const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
     const drawing = drag.mode === "paint";
     if (drawing && e.type === "pointerup") mark(e);
-    if (!drawing && moved < 5) {
+    if (drag.mode === "select") {
+      if (e.type === "pointerup") {
+        const h = locate(e, false);
+        if (h) choose(h);
+        copySelection();
+      }
+      anchor = selection = undefined;
+      draft = undefined;
+    } else if (!drawing && moved < 5) {
       const h = locate(e);
       if (h) {
         part = h.r.part;
@@ -777,7 +893,7 @@
       const ops = [...stroke!.groups.values()];
       stroke = undefined;
       if (e.type === "pointerup" && ops.length)
-        void edit({ cmd: "stroke", key: selected, ops });
+        void edit({ cmd: "stroke", key: selected, ops, symmetry });
       else draft = undefined;
     }
     if (pending) {
@@ -793,6 +909,27 @@
         e.target.closest("input,textarea,select,[contenteditable]"))
     )
       return;
+    if (drag) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.code === "KeyV" && clip.length) {
+        tool = "paste";
+        e.preventDefault();
+      }
+      if (e.code === "KeyC") {
+        tool = "select";
+        e.preventDefault();
+      }
+    } else if (!e.altKey) {
+      const shortcut: Record<string, string> = {
+        KeyB: "draw",
+        KeyG: "fill",
+        KeyE: "erase",
+        KeyI: "pick",
+        KeyV: "view",
+        KeyS: "shade",
+      };
+      if (shortcut[e.code]) tool = shortcut[e.code];
+    }
     if ((e.ctrlKey || e.metaKey) && ["KeyZ", "KeyY"].includes(e.code)) {
       e.preventDefault();
       const action = e.shiftKey || e.code === "KeyY" ? "redo" : "undo";
@@ -971,6 +1108,7 @@
     <Projects
       bind:this={projectsPanel}
       active={m}
+      {stack}
       {refresh}
       openReleases={releases}
       {update}
@@ -1291,6 +1429,7 @@
           <button
             title={label}
             aria-label={label}
+            disabled={id === "paste" && !clip.length}
             class:on={tool === id}
             aria-pressed={tool === id}
             on:click={() => {
@@ -1299,6 +1438,14 @@
             }}><svelte:component this={Icon} size={16} /></button
           >
         {/each}
+        <button
+          title="Karşı kola veya bacağa aynala"
+          aria-label="Simetri"
+          aria-pressed={symmetry}
+          class:on={symmetry}
+          on:click={() => (symmetry = !symmetry)}
+          ><FlipHorizontal2 size={16} /></button
+        >
         <input
           type="color"
           aria-label="Çizim rengi"
@@ -1424,7 +1571,9 @@
           ? "Sürükleyerek taşı"
           : "Sürükleyerek döndür"} · Tekerlekle yakınlaştır
       {:else if tool === "pick"}Renk almak için bir piksele tıkla
-      {:else}{tool === "erase" ? "Silgi" : "Kalem"} · {flat
+      {:else if tool === "select"}Kopyalamak için aynı yüzey üzerinde sürükle
+      {:else if tool === "paste"}Yapıştırmak için sol üst köşeye tıkla
+      {:else}{tools.find((t) => t[0] === tool)?.[1]} · {flat
           ? "2B"
           : layer === "base"
             ? "Ana"

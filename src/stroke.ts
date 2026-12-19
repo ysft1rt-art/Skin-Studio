@@ -1,3 +1,4 @@
+import { shiftTone, rgbToHex } from "./color.ts";
 import { hex, offset, rgba, type Pixels } from "./skin.ts";
 import type { Hit } from "./render.ts";
 
@@ -16,7 +17,10 @@ export class Stroke {
   >();
   color: string;
 
-  constructor(source: Pixels, color: string) {
+  reference?: Pixels;
+  touched = new Set<number>();
+  constructor(source: Pixels, color: string, reference?: Pixels) {
+    this.reference = reference;
     this.pixels = source.slice();
     this.color = color;
   }
@@ -36,8 +40,27 @@ export class Stroke {
       const px = start.x + Math.round((dx * n) / steps);
       const py = start.y + Math.round((dy * n) / steps);
       const i = offset(r, px, py);
-      if (hex(this.pixels, i) === this.color) continue;
-      this.pixels.set(rgba(this.color), i);
+      if (this.touched.has(i)) continue;
+      let color = this.color;
+      if (this.reference) {
+        const p = this.reference;
+        if (!p[i + 3]) continue;
+        const edge = px === 0 || px === r.w - 1;
+        const delta =
+          r.face === "top"
+            ? 0.14
+            : r.face === "bottom"
+              ? -0.26
+              : edge
+                ? -0.18
+                : py < r.h / 3
+                  ? 0.09
+                  : -0.1;
+        color = rgbToHex(shiftTone([p[i], p[i + 1], p[i + 2]], delta));
+      }
+      if (hex(this.pixels, i) === color) continue;
+      this.touched.add(i);
+      this.pixels.set(rgba(color), i);
       if (!this.groups.has(key))
         this.groups.set(key, {
           op: "pixels",
@@ -46,7 +69,7 @@ export class Stroke {
           layer: r.layer,
           points: [],
         });
-      this.groups.get(key)!.points.push({ x: px, y: py, color: this.color });
+      this.groups.get(key)!.points.push({ x: px, y: py, color });
       changed = true;
     }
     return changed;

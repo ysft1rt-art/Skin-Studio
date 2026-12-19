@@ -116,7 +116,7 @@ try {
   if (process.env.SKIN_TEST_CONNECT) {
     for (const name of ["Codex", "Claude Code"]) {
       await welcome.getByRole("button", { name: name + " bağla" }).click();
-      await welcome.getByText(new RegExp(name + " · Kayıt eklendi")).waitFor();
+      await welcome.getByText(new RegExp(name + " · Kayıt.*eklendi")).waitFor();
     }
     assert.equal(await welcome.getByText("Kayıtlı").count(), 2);
     await welcome.getByText("Stüdyoya geç").click();
@@ -204,9 +204,9 @@ try {
   });
   await btn("Ajan bağlantıları").click();
   await btn("Antigravity bağla").click();
-  await page.getByText(/Kayıt eklendi.*17 MCP/).waitFor();
+  await page.getByText(/Kayıt.*eklendi.*22 MCP/).waitFor();
   await btn("Antigravity bağlantısını test et").click();
-  await page.getByText(/Kayıt doğrulandı.*17 MCP/).waitFor();
+  await page.getByText(/Kayıt doğrulandı.*22 MCP/).waitFor();
   await page.screenshot({ path: "test-output/agents.png" });
   assert.equal(
     await page
@@ -228,7 +228,7 @@ try {
     /mcp.ts$/,
   );
   await btn("Antigravity bağlantısını kaldır").click();
-  await page.getByText(/Kayıt kaldırıldı/).waitFor();
+  await page.getByText(/Kayıt.*kaldırıldı/).waitFor();
   await btn("Bağlantı penceresini kapat").click();
 
   // Verify MCP agent edit syncs live via SSE and read-only compare works
@@ -418,6 +418,40 @@ try {
   });
   await rev(9);
   assert.deepEqual(await firstRow(), drawn);
+  await btn("Kova").click();
+  await faceCanvas.click({ position: { x: 8, y: bounds.height / 2 } });
+  await rev(10);
+  await btn("Gölgele").click();
+  await faceCanvas.click({ position: { x: 4, y: 4 } });
+  await rev(11);
+  await btn("Seç ve kopyala").click();
+  await faceCanvas.click({ position: { x: 4, y: 4 } });
+  assert.equal(await btn("Yapıştır").getAttribute("aria-pressed"), "true");
+  await faceCanvas.click({ position: { x: (bounds.width * 9) / 16, y: 4 } });
+  await rev(12);
+  assert.deepEqual(
+    (await firstRow()).slice(0, 4),
+    (await firstRow()).slice(16, 20),
+  );
+  await btn("Simetri").click();
+  assert.equal(await btn("Simetri").getAttribute("aria-pressed"), "true");
+  await btn("Yeni proje veya içe aktar").click();
+  await btn("Karakter oluştur").click();
+  await page.getByLabel("Yeni proje adı").fill("Test karakter");
+  await btn("Varyasyonlar").click();
+  await page.locator(".gallery button").nth(1).click();
+  await page.getByLabel("Saç modeli").selectOption("bob");
+  await page
+    .locator("dialog[open]")
+    .screenshot({ path: "test-output/character.png" });
+  await btn("Oluştur").click();
+  await rev(1);
+  await btn("Proje yönetimi").click();
+  await btn("Karakteri düzenle").click();
+  assert.equal(await page.getByLabel("Saç modeli").inputValue(), "bob");
+  await page.getByLabel("Saç modeli").selectOption("curly");
+  await btn("Değişiklikleri uygula").click();
+  await rev(2);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Proje yönetimi").click();
@@ -430,6 +464,14 @@ try {
   );
   await btn("Yönetimi kapat").click();
   await page.screenshot({ path: "test-output/mobile.png", fullPage: true });
+  await btn("Yeni proje veya içe aktar").click();
+  await page.getByLabel("Karakter önizlemesi").waitFor();
+  assert.ok(
+    await page
+      .locator("dialog[open]")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  );
+  await btn("Yönetimi kapat").click();
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,

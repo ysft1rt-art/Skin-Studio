@@ -17,6 +17,12 @@
     UserRoundSearch,
   } from "@lucide/svelte";
   import type { Meta, Model } from "./skin.ts";
+  import Creator from "./Creator.svelte";
+  import type { Recipe } from "./character.ts";
+  import type { Sheet } from "./design.ts";
+  export let stack: Sheet[];
+  let recipe: Recipe = {},
+    editing: Recipe | undefined;
   import Logo from "./Logo.svelte";
   import Select from "./Select.svelte";
   import { ask } from "./confirm.ts";
@@ -36,7 +42,7 @@
     name = "";
   let newName = "",
     newModel: Model = "classic",
-    newTemplate: "blank" | "violet" = "blank";
+    newTemplate: "blank" | "violet" | "character" = "blank";
   let importFile: File | undefined,
     importName = "",
     importModel: Model = "classic",
@@ -94,6 +100,7 @@
     void run(async () => {
       tab = i;
       selected = active;
+      editing = undefined;
       name = active?.name ?? "";
       history = undefined;
       info = await api("library");
@@ -138,11 +145,14 @@
     void run(async () => {
       const trimmed = newName.trim();
       if (!trimmed) throw Error("Proje adı gerekli");
-      const created = await api("create", {
-        name: trimmed,
-        model: newModel,
-        template: newTemplate,
-      });
+      const created =
+        newTemplate === "character"
+          ? await api("character", { name: trimmed, model: newModel, recipe })
+          : await api("create", {
+              name: trimmed,
+              model: newModel,
+              template: newTemplate,
+            });
       newName = "";
       await refresh(created.id);
       dialog.close();
@@ -277,12 +287,19 @@
   title="Proje yönetimi"
   aria-label="Proje yönetimi"
   on:click={open}
-  ><FolderOpen size={17} />{#if update && (update.release?.available || update.download.state !== "idle")}<span
+  ><FolderOpen
+    size={17}
+  />{#if update && (update.release?.available || update.download.state !== "idle")}<span
       class="update-dot"
       aria-hidden="true"
     ></span>{/if}</button
 >
-<dialog bind:this={dialog} aria-label="Proje yönetimi">
+<dialog
+  class:creating={(tab === 0 && newTemplate === "character") ||
+    (tab === 1 && !!editing)}
+  bind:this={dialog}
+  aria-label="Proje yönetimi"
+>
   <div class="line title">
     <FolderOpen size={20} /><strong>Proje yönetimi</strong><button
       aria-label="Yönetimi kapat"
@@ -299,7 +316,15 @@
   </nav>
   {#if tab === 0}
     <section class="card" aria-label="Yeni proje oluştur">
-      <h3><Plus size={15} />Yeni proje</h3>
+      <h3>
+        <Plus size={15} />Yeni proje
+        {#if newTemplate !== "character"}<button
+            type="button"
+            class="action"
+            on:click={() => (newTemplate = "character")}
+            >Karakter oluştur</button
+          >{/if}
+      </h3>
       <form class="stack-form" on:submit|preventDefault={createProject}>
         <input
           maxlength="60"
@@ -327,16 +352,20 @@
               options={[
                 { value: "blank", label: "Boş şablon" },
                 { value: "violet", label: "Mor Gece" },
+                { value: "character", label: "Karakter" },
               ]}
             />
           </div>
           <button
             class="action primary"
             type="submit"
-            disabled={busy || !newName.trim()}
-            ><Plus size={14} />Oluştur</button
+            disabled={busy || !newName.trim()}><Plus size={14} />Oluştur</button
           >
         </div>
+        {#if newTemplate === "character"}<Creator
+            model={newModel}
+            bind:recipe
+          />{/if}
       </form>
     </section>
 
@@ -371,11 +400,13 @@
           <button
             class="action primary"
             type="submit"
-            disabled={busy || !importFile}
-            ><Upload size={14} />İçe aktar</button
+            disabled={busy || !importFile}><Upload size={14} />İçe aktar</button
           >
         </div>
-        <small>64×64 veya 64×32 PNG (en fazla 1 MB). Dosyayı doğrudan pencereye de sürükleyebilirsin.</small>
+        <small
+          >64×64 veya 64×32 PNG (en fazla 1 MB). Dosyayı doğrudan pencereye de
+          sürükleyebilirsin.</small
+        >
       </form>
     </section>
 
@@ -395,7 +426,9 @@
           ><UserRoundSearch size={14} />Al</button
         >
       </form>
-      <small>Model tipi (Classic/Slim) Mojang profilinden otomatik algılanır.</small>
+      <small
+        >Model tipi (Classic/Slim) Mojang profilinden otomatik algılanır.</small
+      >
     </section>
   {:else if tab === 1 && selected}
     <p>
@@ -412,6 +445,39 @@
         ><Save size={14} />Adı kaydet</button
       >
     </form>
+    {#if stack[0]?.recipe && active?.id === selected.id}
+      <section class="card">
+        {#if editing}
+          <Creator
+            model={selected.model}
+            original={stack}
+            bind:recipe={editing}
+          />
+          <button
+            class="action primary"
+            disabled={busy}
+            on:click={() =>
+              run(async () => {
+                if (!selected) return;
+                await api("customize", {
+                  id: selected.id,
+                  revision: selected.revision,
+                  recipe: editing,
+                });
+                await refresh(selected.id);
+                dialog.close();
+              })}>Değişiklikleri uygula</button
+          >
+        {:else}
+          <button
+            class="action"
+            disabled={busy}
+            on:click={() => (editing = { ...stack[0].recipe })}
+            >Karakteri düzenle</button
+          >
+        {/if}
+      </section>
+    {/if}
     <div class="line tools">
       <button
         class="action"
@@ -540,29 +606,34 @@
       {@const rel = update.release}
       <div class="line mode-row">
         <span>Güncellemeler</span>
-        <div class="mode-select"><Select
-          variant="field"
-          label="Güncelleme denetimi"
-          value={update.mode}
-          disabled={busy}
-          change={(v) => setMode(v)}
-          options={[
-            { value: "manual", label: "Elle denetle" },
-            { value: "notify", label: "Otomatik denetle" },
-            { value: "auto", label: "Otomatik denetle ve kur" },
-          ]}
-        /></div>
+        <div class="mode-select">
+          <Select
+            variant="field"
+            label="Güncelleme denetimi"
+            value={update.mode}
+            disabled={busy}
+            change={(v) => setMode(v)}
+            options={[
+              { value: "manual", label: "Elle denetle" },
+              { value: "notify", label: "Otomatik denetle" },
+              { value: "auto", label: "Otomatik denetle ve kur" },
+            ]}
+          />
+        </div>
       </div>
       <p class="hint">
         {#if update.mode === "manual"}Güncellemeleri yalnızca aşağıdaki düğmeyle
-          denetlersin.{:else if update.mode === "notify"}Açılışta ve 6 saatte bir
-          denetlenir. Yeni sürümü indirip kurmak için onayın gerekir.{:else}Arka
+          denetlersin.{:else if update.mode === "notify"}Açılışta ve 6 saatte
+          bir denetlenir. Yeni sürümü indirip kurmak için onayın gerekir.{:else}Arka
           planda indirir, uygulamayı kapatınca sessizce kurar.{#if !update.canInstall}
             Kurulum yalnızca masaüstü uygulamasında otomatiktir.{/if}{/if}
       </p>
       {#if dl.state === "downloading"}
         {@const total = dl.total || dl.received || 1}
-        {@const percent = Math.min(100, Math.round((dl.received / total) * 100))}
+        {@const percent = Math.min(
+          100,
+          Math.round((dl.received / total) * 100),
+        )}
         <div
           class="progress"
           role="progressbar"
@@ -606,8 +677,11 @@
       <div class="line">
         <button
           class="action"
-          disabled={busy || dl.state === "downloading" || dl.state === "installing"}
-          on:click={updates}><RefreshCw size={14} />Güncellemeleri denetle</button
+          disabled={busy ||
+            dl.state === "downloading" ||
+            dl.state === "installing"}
+          on:click={updates}
+          ><RefreshCw size={14} />Güncellemeleri denetle</button
         >
         {#if rel?.available && rel.asset && (dl.state === "idle" || dl.state === "error")}
           <button class="action primary" disabled={busy} on:click={download}
@@ -625,7 +699,9 @@
             >
           {/if}
         {/if}
-        <button class="action" on:click={openReleases}><ExternalLink size={14} />GitHub’da son sürüm</button>
+        <button class="action" on:click={openReleases}
+          ><ExternalLink size={14} />GitHub’da son sürüm</button
+        >
         {#if rel?.available && !rel.asset}
           <button class="action primary" on:click={openReleases}
             >Yayını aç</button
@@ -658,6 +734,12 @@
 </dialog>
 
 <style>
+  dialog.creating {
+    width: min(830px, 94vw);
+  }
+  dialog.creating .card[aria-label="Yeni proje oluştur"] ~ .card {
+    display: none;
+  }
   dialog {
     width: min(560px, 94vw);
     max-height: 88dvh;
