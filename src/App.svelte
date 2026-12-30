@@ -1479,10 +1479,10 @@
 <Tooltip />
 
 <footer>
-  <span class:offline class="dot"></span>{offline
-    ? "Bağlantı kesildi"
-    : "Bağlı"}
-  <div class="divider"></div>
+  {#if offline}
+    <span class="dot offline"></span>Bağlantı kesildi
+    <div class="divider"></div>
+  {/if}
   {m?.model === "slim" ? "Slim" : "Classic"} · 64 × 64 px
   {#if !mini}
     <div class="spacer"></div>
