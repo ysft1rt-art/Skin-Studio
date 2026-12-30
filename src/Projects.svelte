@@ -347,13 +347,28 @@
     <section class="card" aria-label="PNG içe aktar">
       <h3><Upload size={15} />PNG içe aktar</h3>
       <form class="stack-form" on:submit|preventDefault={importPng}>
-        <input
-          bind:this={fileInput}
-          type="file"
-          accept=".png,image/png"
-          aria-label="Skin PNG dosyası"
-          on:change={pickPng}
-        />
+        <div class="file-picker" class:is-disabled={busy}>
+          <input
+            bind:this={fileInput}
+            id="png-import-file"
+            class="visually-hidden"
+            type="file"
+            accept=".png,image/png"
+            aria-label="Skin PNG dosyası"
+            disabled={busy}
+            on:change={pickPng}
+          />
+          <label class="action file-picker-button" for="png-import-file">
+            <Upload size={14} />PNG seç</label
+          >
+          <span
+            class="file-picker-name"
+            class:has-file={importFile}
+            title={importFile?.name ?? ""}
+          >
+            {importFile ? importFile.name : "Dosya seçilmedi"}
+          </span>
+        </div>
         <div class="line">
           <input
             maxlength="60"
@@ -856,9 +871,61 @@
     flex-direction: column;
     gap: 8px;
   }
-  .card input[type="file"] {
-    padding: 6px 8px;
+  .file-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+    flex: none;
+  }
+  .file-picker-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .file-picker-button:hover {
+    background: var(--surface-hover);
+  }
+  .file-picker:focus-within .file-picker-button {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .file-picker.is-disabled .file-picker-button {
+    opacity: 0.34;
+    cursor: default;
+  }
+  .file-picker.is-disabled .file-picker-button:hover {
+    background: transparent;
+  }
+  .file-picker-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 12px;
+    color: var(--text-soft);
+  }
+  .file-picker-name.has-file {
+    color: var(--text);
+    font-weight: 600;
   }
   .field-select {
     flex: 1 1 120px;
