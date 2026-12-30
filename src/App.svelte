@@ -119,11 +119,11 @@
   let lastLightTheme: ThemeId =
     themeSetting !== "system" && !isDarkTheme(themeSetting)
       ? themeSetting
-      : "light";
+      : "porcelain";
   let lastDarkTheme: ThemeId =
     themeSetting !== "system" && isDarkTheme(themeSetting)
       ? themeSetting
-      : "dark";
+      : "antrasit";
   let themeMenuOpen = false;
   let themeWrap: HTMLDivElement | undefined;
   let update: UpdateStatus | undefined;
@@ -1106,7 +1106,7 @@
             >
               <span
                 class="theme-dot"
-                style:background={`linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%)`}
+                style:background={t.accent}
               ></span>
               <span class="theme-name">{t.label}</span>
               {#if themeSetting === t.id}<Check size={12} />{/if}
@@ -1125,7 +1125,7 @@
             >
               <span
                 class="theme-dot"
-                style:background={`linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%)`}
+                style:background={t.accent}
               ></span>
               <span class="theme-name">{t.label}</span>
               {#if themeSetting === t.id}<Check size={12} />{/if}
@@ -1299,7 +1299,6 @@
   {/if}
 
   <section class="stage" class:flat>
-    <div class="pattern"></div>
     {#if comparing}
       <div class="compare-badge">Önceki sürüm gösteriliyor</div>
     {/if}
@@ -1318,12 +1317,6 @@
         </span>
         <span class="activity-detail">· {toolLabel(agentActivity.tool)}</span>
       </div>
-    {/if}
-    {#if !flat && !(hidden.includes("leftLeg") && hidden.includes("rightLeg")) && zoom === 1 && pitch < 0.45 && pitch > -0.45 && !panX && !panY}
-      <div
-        class="shadow"
-        style:top={ch / 0.84 / 2 + Math.min(cw / 25, ch / 37) * 16 + "px"}
-      ></div>
     {/if}
     <canvas
       aria-label="Skin çalışma alanı"

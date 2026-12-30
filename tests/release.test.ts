@@ -104,10 +104,10 @@ test("undo is bounded and stops at retained start", () => {
 });
 test("upgrade snapshots before use and preserves preferences", () => {
   db.setSetting("release", "0.4.0");
-  db.setSetting("theme", "ocean");
+  db.setSetting("theme", "antrasit");
   execFileSync(process.execPath, ["src/database.ts"], { windowsHide: true });
   assert.equal(db.setting("release"), pkg.version);
-  assert.equal(db.setting("theme"), "ocean");
+  assert.equal(db.setting("theme"), "antrasit");
   assert.ok(db.snapshots().some((f) => f.name.startsWith("upgrade-")));
 });
 test("release metadata and stable comparison", () => {
@@ -146,11 +146,16 @@ test("rejected delete does not create stray backup and decode upgrades 64x32 leg
 test("theme presets, system resolution, and agent activity TTL work", () => {
   assert.ok(themes.length >= 14);
   assert.equal(isThemeSetting("system"), true);
-  assert.equal(isThemeSetting("nord"), true);
-  assert.equal(isThemeId("obsidian"), true);
+  assert.equal(isThemeSetting("orman"), true);
+  assert.equal(isThemeId("kakao"), true);
+  assert.equal(isThemeSetting("sky"), false);
+  assert.equal(isThemeSetting("lavender"), false);
+  assert.equal(isThemeSetting("nord"), false);
+  assert.equal(isThemeSetting("obsidian"), false);
+  assert.equal(isThemeSetting("ocean"), false);
   assert.equal(isThemeSetting("invalid-theme"), false);
-  assert.equal(resolveTheme("system", true), "dark");
-  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(resolveTheme("system", true), "antrasit");
+  assert.equal(resolveTheme("system", false), "porcelain");
   assert.equal(resolveTheme("crimson", false), "crimson");
 
   const now = Date.now();

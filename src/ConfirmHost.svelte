@@ -93,6 +93,5 @@
   }
   .primary.danger:hover:not(:disabled) {
     background: var(--danger);
-    filter: brightness(0.92);
   }
 </style>

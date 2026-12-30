@@ -1,11 +1,11 @@
 export const themes = [
   // Aydınlık temalar
   {
-    id: "light",
-    label: "Aydınlık",
+    id: "porcelain",
+    label: "Porselen",
     dark: false,
-    bg: "#ffffff",
-    accent: "#6d44e8",
+    bg: "#fcfcfa",
+    accent: "#44403c",
   },
   {
     id: "rose",
@@ -15,11 +15,11 @@ export const themes = [
     accent: "#d93664",
   },
   {
-    id: "sky",
-    label: "Gökyüzü",
+    id: "zeytin",
+    label: "Zeytin",
     dark: false,
-    bg: "#f5faff",
-    accent: "#0284c7",
+    bg: "#f8f9f1",
+    accent: "#5c6626",
   },
   {
     id: "mint",
@@ -36,11 +36,11 @@ export const themes = [
     accent: "#d97706",
   },
   {
-    id: "lavender",
-    label: "Lavanta",
+    id: "toprak",
+    label: "Toprak",
     dark: false,
-    bg: "#faf7ff",
-    accent: "#7c3aed",
+    bg: "#fbf4ee",
+    accent: "#a34a24",
   },
   {
     id: "sand",
@@ -51,11 +51,11 @@ export const themes = [
   },
   // Karanlık temalar
   {
-    id: "dark",
-    label: "Gece Moru",
+    id: "antrasit",
+    label: "Antrasit",
     dark: true,
-    bg: "#111118",
-    accent: "#a78bfa",
+    bg: "#141311",
+    accent: "#d8d3c8",
   },
   {
     id: "emerald",
@@ -65,11 +65,11 @@ export const themes = [
     accent: "#34d399",
   },
   {
-    id: "ocean",
-    label: "Okyanus",
+    id: "orman",
+    label: "Orman",
     dark: true,
-    bg: "#0b1220",
-    accent: "#38bdf8",
+    bg: "#151810",
+    accent: "#a3b18a",
   },
   {
     id: "sunset",
@@ -79,6 +79,13 @@ export const themes = [
     accent: "#fb923c",
   },
   {
+    id: "kakao",
+    label: "Kakao",
+    dark: true,
+    bg: "#181210",
+    accent: "#d99a5c",
+  },
+  {
     id: "crimson",
     label: "Yakut",
     dark: true,
@@ -86,18 +93,11 @@ export const themes = [
     accent: "#f43f5e",
   },
   {
-    id: "nord",
-    label: "Kuzey",
+    id: "hardal",
+    label: "Hardal",
     dark: true,
-    bg: "#161b24",
-    accent: "#88c0d0",
-  },
-  {
-    id: "obsidian",
-    label: "Obsidyen",
-    dark: true,
-    bg: "#09090b",
-    accent: "#c084fc",
+    bg: "#17150c",
+    accent: "#e3b505",
   },
 ] as const;
 
@@ -132,7 +132,7 @@ export function resolveTheme(
   setting: ThemeSetting,
   systemDark = getSystemDark(),
 ): ThemeId {
-  if (setting === "system") return systemDark ? "dark" : "light";
+  if (setting === "system") return systemDark ? "antrasit" : "porcelain";
   return setting;
 }
 

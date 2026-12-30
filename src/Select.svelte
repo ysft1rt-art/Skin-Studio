@@ -323,9 +323,6 @@
     background: var(--surface);
     border: 1px solid var(--line-strong);
     border-radius: 10px;
-    box-shadow:
-      0 12px 32px #0000002e,
-      0 2px 6px #0000001a;
     animation: pop 0.12s ease-out;
     transform-origin: top left;
     scrollbar-width: thin;

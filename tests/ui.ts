@@ -174,10 +174,10 @@ try {
   await page.screenshot({ path: "test-output/studio-emerald.png" });
 
   await page.getByRole("button", { name: "Renk teması" }).click();
-  await page.getByRole("menuitemradio", { name: "Gece Moru" }).click();
+  await page.getByRole("menuitemradio", { name: "Antrasit" }).click();
   assert.equal(
     await page.evaluate(() => document.documentElement.dataset.theme),
-    "dark",
+    "antrasit",
   );
   await page.screenshot({ path: "test-output/studio-dark.png" });
 

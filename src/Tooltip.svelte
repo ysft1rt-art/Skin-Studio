@@ -106,7 +106,6 @@
     max-width: 260px;
     width: max-content;
     pointer-events: none;
-    box-shadow: 0 6px 18px #00000040;
     animation: fade 0.12s ease-out;
     overflow: visible;
   }

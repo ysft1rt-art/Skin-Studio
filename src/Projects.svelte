@@ -739,7 +739,7 @@
     border-radius: 8px;
   }
   .about {
-    background: linear-gradient(120deg, var(--tint), var(--surface-2));
+    background: var(--tint);
     padding: 18px;
     border-radius: 12px;
   }
@@ -809,7 +809,7 @@
     height: 7px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 0 2px var(--surface);
+    border: 1px solid var(--surface);
   }
   .mode-select {
     flex: 1;
