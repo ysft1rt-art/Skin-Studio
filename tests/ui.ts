@@ -426,14 +426,26 @@ try {
   await rev(9);
   assert.deepEqual(await firstRow(), drawn);
   // A Kalem press on empty background switches to Gezin and drags the
-  // view instead of starting a stroke: the tool flips and no edit lands.
+  // view instead of starting a stroke; releasing returns to Kalem.
   assert.equal(await btn("Kalem").getAttribute("aria-pressed"), "true");
   const viewBox = (await view.boundingBox())!;
   await page.mouse.move(viewBox.x + 5, viewBox.y + 5);
   await page.mouse.down();
   await page.mouse.move(viewBox.x + 85, viewBox.y + 45);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('button[aria-label="Gezin"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
   await page.mouse.up();
-  assert.equal(await btn("Gezin").getAttribute("aria-pressed"), "true");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('button[aria-label="Kalem"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
+  assert.equal(await btn("Kalem").getAttribute("aria-pressed"), "true");
   await rev(9);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });

@@ -210,6 +210,9 @@
         startY: number;
         mode: "rotate" | "pan" | "paint";
         id: number;
+        // Boş alanda Kalem'den geçici Gezin'e geçen sürükleme:
+        // bırakılınca bu araca geri dönülür.
+        restoreTool?: string;
       }
     | undefined;
 
@@ -779,7 +782,9 @@
       !mini && !comparing && tool !== "view" && e.button === 0 && !e.shiftKey;
     if (!paint && e.currentTarget === detail) return;
     // Kalemle derinin dışındaki boş alana basılırsa bu bir vuruş değil,
-    // gezinme sürüklemesidir: araca geç ve aynı sürüklemeyle döndür/kaydır.
+    // gezinme sürüklemesidir: araca geç ve aynı sürüklemeyle döndür/kaydır;
+    // bırakıldığında (pointerup/cancel) Kalem'e geri dön.
+    let restoreTool: string | undefined;
     if (
       paint &&
       tool === "draw" &&
@@ -789,6 +794,7 @@
     ) {
       tool = "view";
       paint = false;
+      restoreTool = "draw";
     }
     if (paint) {
       playing = false;
@@ -815,6 +821,7 @@
         : flat || e.shiftKey || e.button === 1 || e.button === 2
           ? "pan"
           : "rotate",
+      restoreTool,
     };
     if (paint) mark(e);
   }
@@ -839,6 +846,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
     const drawing = drag.mode === "paint";
+    const restoreTool = drag.restoreTool;
     if (drawing && e.type === "pointerup") mark(e);
     if (!drawing && moved < 5) {
       const h = locate(e);
@@ -849,6 +857,9 @@
       }
     }
     drag = undefined;
+    // Geçici Gezin sürüklemesi bitti: sürükleme sırasında başka bir araç
+    // seçilmediyse Kalem'e dön.
+    if (restoreTool && tool === "view") tool = restoreTool;
     if (drawing) {
       const ops = [...stroke!.groups.values()];
       stroke = undefined;
