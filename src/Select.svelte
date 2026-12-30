@@ -1,5 +1,11 @@
 <script lang="ts" generics="T extends string | number | boolean">
-  import { ChevronDown, Check, Trash2 } from "@lucide/svelte";
+  import {
+    ChevronDown,
+    Check,
+    Trash2,
+    Archive,
+    ArchiveRestore,
+  } from "@lucide/svelte";
   type Option = { value: T; label: string; disabled?: boolean };
   export let value: T;
   export let options: Option[];
@@ -11,6 +17,13 @@
     undefined;
   export let removeLabel: (option: Option) => string = (option) =>
     option.label + " sil";
+  export let archive: ((value: T) => void | Promise<void>) | undefined =
+    undefined;
+  export let archiveLabel: (option: Option) => string = (option) =>
+    option.label + " arşivle";
+  // A closing row under the options; it takes part in the arrow-key rotation.
+  export let footer: { label: string; action: () => void } | undefined =
+    undefined;
   const uid = "sel-" + Math.random().toString(36).slice(2, 8);
   let open = false,
     trigger: HTMLButtonElement,
@@ -18,12 +31,13 @@
     active = 0,
     box = { left: 0, top: 0, width: 0, maxHeight: 240, up: false };
   $: current = options.find((o) => o.value === value);
+  $: count = options.length + (footer ? 1 : 0);
 
   function place() {
     const r = trigger.getBoundingClientRect(),
       room = innerHeight - r.bottom - 12,
       above = r.top - 12,
-      need = Math.min(options.length * 34 + 10, 260),
+      need = Math.min(count * 34 + 10, 260),
       up = room < need && above > room;
     box = {
       left: Math.max(8, Math.min(r.left, innerWidth - 8 - Math.max(r.width, 140))),
@@ -62,14 +76,25 @@
     hide(true);
     void remove(o.value);
   }
+  function archiveOption(o: Option | undefined) {
+    if (!archive || !o || o.disabled) return;
+    hide(true);
+    void archive(o.value);
+  }
+  function openFooter() {
+    if (!footer) return;
+    hide(true);
+    footer.action();
+  }
   function step(d: number) {
+    if (!count) return;
     let i = active;
-    for (let n = 0; n < options.length; n++) {
-      i = (i + d + options.length) % options.length;
-      if (!options[i].disabled) break;
+    for (let n = 0; n < count; n++) {
+      i = (i + d + count) % count;
+      if (i === options.length || !options[i].disabled) break;
     }
     active = i;
-    menu?.querySelectorAll("[role=option]")[i]?.scrollIntoView({
+    menu?.querySelectorAll("[role=option], .opt-footer")[i]?.scrollIntoView({
       block: "nearest",
     });
   }
@@ -91,7 +116,8 @@
     else if (e.key === "End") (e.preventDefault(), (active = 0), step(-1));
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      choose(options[active]);
+      if (footer && active === options.length) openFooter();
+      else choose(options[active]);
     } else if (e.key === "Delete") {
       e.preventDefault();
       removeOption(options[active]);
@@ -146,53 +172,80 @@
     bind:this={menu}
     class="select-menu"
     class:up={box.up}
-    role="listbox"
-    aria-label={label}
     style:left={box.left + "px"}
     style:top={box.top + "px"}
     style:min-width={Math.max(box.width, 120) + "px"}
     style:max-height={box.maxHeight + "px"}
   >
-    {#each options as o, i}
-      <div
-        class="opt-row"
-        class:active={i === active}
-        class:chosen={o.value === value}
-        class:off={o.disabled}
-      >
+    <div role="listbox" aria-label={label}>
+      {#each options as o, i}
         <div
-          class="opt"
-          role="option"
-          tabindex="-1"
-          aria-selected={o.value === value}
-          aria-disabled={o.disabled}
-          on:pointermove={() => !o.disabled && (active = i)}
-          on:pointerdown={(e) => e.preventDefault()}
-          on:click={() => choose(o)}
-          on:keydown={() => {}}
+          class="opt-row"
+          class:active={i === active}
+          class:chosen={o.value === value}
+          class:off={o.disabled}
         >
-          <span class="label">{o.label}</span>
-          {#if o.value === value}<Check
-              class="check"
-              size={13}
-              strokeWidth={2.4}
-            />{/if}
-        </div>
-        {#if remove}
-          <button
-            type="button"
-            class="opt-delete"
+          <div
+            class="opt"
+            role="option"
             tabindex="-1"
-            aria-label={removeLabel(o)}
-            title="Sil (Delete)"
+            aria-selected={o.value === value}
+            aria-disabled={o.disabled}
+            on:pointermove={() => !o.disabled && (active = i)}
             on:pointerdown={(e) => e.preventDefault()}
-            on:click={() => removeOption(o)}
+            on:click={() => choose(o)}
+            on:keydown={() => {}}
           >
-            <Trash2 size={13} />
-          </button>
-        {/if}
-      </div>
-    {/each}
+            <span class="label">{o.label}</span>
+            {#if o.value === value && !o.disabled}<Check
+                class="check"
+                size={13}
+                strokeWidth={2.4}
+              />{/if}
+          </div>
+          {#if archive}
+            <button
+              type="button"
+              class="opt-action opt-archive"
+              tabindex="-1"
+              aria-label={archiveLabel(o)}
+              title="Arşivle"
+              on:pointerdown={(e) => e.preventDefault()}
+              on:click={() => archiveOption(o)}
+            >
+              <Archive size={13} />
+            </button>
+          {/if}
+          {#if remove}
+            <button
+              type="button"
+              class="opt-action opt-delete"
+              tabindex="-1"
+              aria-label={removeLabel(o)}
+              title="Sil (Delete)"
+              on:pointerdown={(e) => e.preventDefault()}
+              on:click={() => removeOption(o)}
+            >
+              <Trash2 size={13} />
+            </button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    {#if footer}
+      <button
+        type="button"
+        class="opt-row opt-footer"
+        class:active={active === options.length}
+        tabindex="-1"
+        aria-label={footer.label}
+        on:pointerdown={(e) => e.preventDefault()}
+        on:click={openFooter}
+      >
+        <ArchiveRestore size={13} />
+        <span class="label">{footer.label}</span>
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -330,7 +383,7 @@
   .check {
     flex: none;
   }
-  .opt-delete {
+  .opt-action {
     flex: none;
     width: 22px;
     height: 22px;
@@ -339,14 +392,36 @@
     color: var(--muted);
     opacity: 0.72;
   }
+  .opt-archive:hover:not(:disabled),
+  .opt-row.active .opt-archive {
+    color: var(--accent);
+    background: var(--tint);
+    opacity: 1;
+  }
   .opt-delete:hover:not(:disabled),
   .opt-row.active .opt-delete {
     color: var(--danger);
     background: var(--danger-bg);
     opacity: 1;
   }
-  .opt-row.off .opt-delete {
+  .opt-row.off .opt-action {
     pointer-events: none;
+  }
+  .opt-footer {
+    width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    gap: 9px;
+    margin-top: 4px;
+    padding: 7px 9px;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 7px 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-soft);
+  }
+  .opt-footer :global(svg) {
+    color: var(--muted);
   }
   @keyframes pop {
     from {

@@ -531,6 +531,118 @@ try {
     library.backups.filter((backup) => backup.name.startsWith("delete-"))
       .length >= 2,
   );
+
+  // Archive from the header picker without a confirmation, then restore it.
+  const archivable = await createProject("Arşivlenecek");
+  await page.waitForTimeout(400);
+  const combo = page.getByRole("combobox", { name: "Proje seç" });
+  const dropdown = page.locator(".select-menu");
+  const menu = page.getByRole("listbox", { name: "Proje seç" });
+  const archiveRow = () =>
+    dropdown.getByRole("button", { name: "Arşiv", exact: true });
+  const archiveToast = (name: string) =>
+    `“${name}” arşivlendi. Proje menüsündeki Arşiv satırından geri alabilirsin.`;
+  const archiveViaPicker = (name: string, id: number) =>
+    Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api") &&
+          response.ok() &&
+          /"action":"archive"/.test(response.request().postData() ?? ""),
+      ),
+      menu
+        .getByRole("button", { name: `${name} · #${id} arşivle`, exact: true })
+        .click(),
+    ]);
+  await combo.click();
+  await menu
+    .getByRole("option", {
+      name: `Arşivlenecek · #${archivable.id}`,
+      exact: true,
+    })
+    .waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "test-output/project-menu-archive.png" });
+  await archiveViaPicker("Arşivlenecek", archivable.id);
+  await page.getByText(archiveToast("Arşivlenecek"), { exact: true }).waitFor();
+  await combo.click();
+  await menu
+    .getByRole("option", { name: "Deneme · Kopya · #2", exact: true })
+    .waitFor();
+  assert.equal(
+    await menu
+      .getByRole("option", {
+        name: `Arşivlenecek · #${archivable.id}`,
+        exact: true,
+      })
+      .count(),
+    0,
+  );
+  await archiveRow().click();
+  const archiveTab = page.locator("dialog[open]");
+  await archiveTab
+    .getByText(`Arşivlenecek · #${archivable.id}`, { exact: true })
+    .waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "test-output/archive.png" });
+  await archiveTab
+    .getByRole("button", { name: "Geri al", exact: true })
+    .click();
+  await rev(3);
+  assert.match(
+    await combo.innerText(),
+    new RegExp(`Arşivlenecek · #${archivable.id}`),
+  );
+  // Archiving the active project switches to the next remaining one.
+  await combo.click();
+  await archiveViaPicker("Arşivlenecek", archivable.id);
+  await rev(9);
+  assert.match(await combo.innerText(), /Deneme · Kopya · #2/);
+  // Archiving every project keeps the picker usable for restoring.
+  await combo.click();
+  await archiveViaPicker("Deneme · Kopya", 2);
+  await combo.getByText("Deneme · #1", { exact: true }).waitFor();
+  await combo.click();
+  await archiveViaPicker("Deneme", 1);
+  await combo.getByText("Proje yok", { exact: true }).waitFor();
+  await combo.click();
+  await menu.getByRole("option", { name: "Proje yok", exact: true }).waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "test-output/project-menu-empty.png" });
+  await archiveRow().click();
+  await archiveTab.getByText("Deneme · Kopya · #2", { exact: true }).waitFor();
+  assert.equal(
+    await archiveTab
+      .getByRole("button", { name: "Geri al", exact: true })
+      .count(),
+    3,
+  );
+  await archiveTab
+    .locator(".row")
+    .filter({ hasText: "Deneme · Kopya · #2" })
+    .getByRole("button", { name: "Geri al", exact: true })
+    .click();
+  await rev(11);
+  const archiveLibrary = await page.evaluate(async () => {
+    const projects = await (await fetch("/api")).json();
+    const response = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd: "library" }),
+    });
+    return {
+      projects,
+      archived: (await response.json()).archived as { id: number }[],
+    };
+  });
+  assert.deepEqual(
+    archiveLibrary.projects.map((item: { id: number }) => item.id),
+    [2],
+  );
+  assert.deepEqual(archiveLibrary.archived.map((item) => item.id).sort(), [
+    1,
+    archivable.id,
+  ]);
   assert.deepEqual(errors, []);
   console.log("UI OK");
 } finally {

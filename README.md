@@ -33,15 +33,19 @@ Ajan, editörle aynı proje dosyalarına yerel MCP sunucusu üzerinden erişir. 
 ## Projeler ve yedekler
 
 Üst çubuktaki **klasör simgesi** proje yönetimini açar.
-Üst çubuktaki proje menüsünde her projenin yanındaki çöp kutusu simgesiyle
-onay vererek de silebilirsin; silmeden önce otomatik yedek alınır.
+Üst çubuktaki **proje menüsünde** her projenin yanındaki arşiv simgesiyle
+projeyi listeden kaldırabilirsin. Arşivlenen projeler tüm geçmişiyle birlikte
+veri klasöründe saklanır, ajan listesinden çıkar ve istediğin zaman geri
+alınabilir. Çöp kutusu simgesiyle onay vererek de silebilirsin; silmeden önce
+otomatik yedek alınır.
 
 | Yapmak istediğin işlem | Nereden yapılır? |
 | --- | --- |
-| Projeyi yeniden adlandır, çoğalt veya arşivle | **Proje** |
+| Projeyi yeniden adlandır veya çoğalt | **Proje** |
+| Projeyi arşivle (listeden kaldır, sonra geri al) | Proje menüsündeki **arşiv simgesi** veya **Proje** |
 | Projeyi doğrudan sil (önce yedek alınır) | Üst çubuktaki **proje menüsü** |
 | Önceki bir sürümü ayrı bir projeye kopyala | **Geçmiş** |
-| Arşivlenen projeyi geri al veya kalıcı olarak sil | **Arşiv** |
+| Arşivlenen projeyi geri al veya kalıcı olarak sil | Proje menüsünün altındaki **Arşiv** satırı veya **Arşiv** sekmesi |
 | Yedek oluştur veya yedekteki projeleri kopya olarak geri yükle | **Yedekler** |
 | Sürümü ve veri klasörünü gör, güncellemeleri denetle | **Hakkında** veya sol üstteki **Skin Studio** logosu |
 

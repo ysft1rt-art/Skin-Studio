@@ -114,6 +114,10 @@
     dialog.showModal();
     show(5);
   }
+  export function openArchive() {
+    dialog.showModal();
+    show(3);
+  }
   function fileToBase64(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

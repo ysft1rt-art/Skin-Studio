@@ -672,6 +672,28 @@
     }
   }
 
+  // Archiving is reversible, so it needs no confirmation; the Archive tab
+  // and the picker's archive row both restore the project with its history.
+  async function archiveProject(id: number) {
+    const project = projects.find((item) => item.id === id);
+    if (!project) return;
+    try {
+      await api("/api", {
+        cmd: "manage",
+        action: "archive",
+        id,
+        revision: project.revision,
+      });
+      await refresh();
+      tell(
+        `“${project.name}” arşivlendi. Proje menüsündeki Arşiv satırından geri alabilirsin.`,
+      );
+    } catch (error) {
+      await refresh();
+      tell(error instanceof Error ? error.message : "Skin arşivlenemedi.");
+    }
+  }
+
   async function applyEntries(
     entries: Meta[],
     source: "init" | "ui" | "agent",
@@ -999,10 +1021,11 @@
     value={m?.id ?? 0}
     options={projects.length
       ? projects.map((s) => ({ value: s.id, label: s.name + " · #" + s.id }))
-      : [{ value: 0, label: "Proje yok" }]}
-    disabled={!projects.length}
+      : [{ value: 0, label: "Proje yok", disabled: true }]}
     change={(id) => load(id, true)}
     remove={projects.length ? deleteProject : undefined}
+    archive={projects.length ? archiveProject : undefined}
+    footer={{ label: "Arşiv", action: () => projectsPanel.openArchive() }}
   />
   {#if !mini}
     <button
