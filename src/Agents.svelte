@@ -31,9 +31,6 @@
     note = "",
     failure = false,
     working = false;
-  let data = "",
-    version = "",
-    script = "";
   let docs: Agent | undefined;
   const marks = { codex, claude, antigravity, cursor, pi, kimi, deepseek, gemini, opencode, hermes };
   let welcome = false;
@@ -115,9 +112,6 @@
     const result = await api({ cmd: "agents" });
     rows = result.agents;
     json = result.json;
-    data = result.data;
-    version = result.version;
-    script = result.script;
   }
   async function run(agent?: Agent, action: Action = "status") {
     if (working) return;
@@ -197,17 +191,12 @@
       >
     {/if}
   </div>
-  <p class="intro">
-    {#if welcome}Bir veya birden fazla ajan bağlayabilirsin. Bağlantılar bu
-      kullanıcı hesabındaki tüm projeler için geçerli olur.
-    {:else}
-      Skin Studio v{version} · Kullanıcı kayıtları<br />
-      <span title={script} style="overflow-wrap:anywhere"
-        >Veri klasörü · {data}</span
-      ><br />
-      Test, yeni başlatılan MCP sürümünü ve araç sayısını gösterir. Açık oturumları
-      güncellemeden sonra yenile.{/if}
-  </p>
+  {#if welcome}
+    <p class="intro">
+      Bir veya birden fazla ajan bağlayabilirsin. Bağlantılar bu kullanıcı
+      hesabındaki tüm projeler için geçerli olur.
+    </p>
+  {/if}
   <div class="clients">
     {#each rows as r}
       {@const configured = r.state === "configured"}
