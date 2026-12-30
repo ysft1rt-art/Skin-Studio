@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -116,7 +118,7 @@ try {
   if (process.env.SKIN_TEST_CONNECT) {
     for (const name of ["Codex", "Claude Code"]) {
       await welcome.getByRole("button", { name: name + " bağla" }).click();
-      await welcome.getByText(new RegExp(name + " · Kayıt eklendi")).waitFor();
+      await welcome.getByText(new RegExp(name + " · Kayıt.*eklendi")).waitFor();
     }
     assert.equal(await welcome.getByText("Kayıtlı").count(), 2);
     await welcome.getByText("Stüdyoya geç").click();
@@ -211,9 +213,11 @@ try {
   });
   await btn("Ajan bağlantıları").click();
   await btn("Antigravity bağla").click();
-  await page.getByText(/yönlendirme becerisi eklendi.*17 MCP/).waitFor();
+  await page
+    .getByText(/Kayıt ve yönlendirme becerisi eklendi.*22 MCP/)
+    .waitFor();
   await btn("Antigravity bağlantısını test et").click();
-  await page.getByText(/Kayıt doğrulandı.*17 MCP/).waitFor();
+  await page.getByText(/Kayıt doğrulandı.*22 MCP/).waitFor();
   await page.screenshot({ path: "test-output/agents.png" });
   assert.equal(
     await page
@@ -235,7 +239,7 @@ try {
     /mcp.ts$/,
   );
   await btn("Antigravity bağlantısını kaldır").click();
-  await page.getByText(/yönlendirme becerisi kaldırıldı/).waitFor();
+  await page.getByText(/Kayıt ve yönlendirme becerisi kaldırıldı/).waitFor();
   await btn("Bağlantı penceresini kapat").click();
 
   // Verify MCP agent edit syncs live via SSE and read-only compare works
@@ -304,6 +308,10 @@ try {
   await uploadDialog
     .getByText("/skin url https://minesk.in/demo99", { exact: true })
     .waitFor();
+  const automatic = uploadDialog.getByRole("checkbox", { name: /Ajan skini/ });
+  assert.equal(await automatic.isChecked(), false);
+  await automatic.click();
+  await uploadDialog.locator("input[type=checkbox]:checked:enabled").waitFor();
   await page.screenshot({ path: "test-output/mineskin.png" });
   await btn("MineSkin penceresini kapat").click();
 
@@ -317,6 +325,42 @@ try {
   const bytes = readFileSync(f!);
   assert.deepEqual([...bytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
 
+  // The agent runs independently from the editor. Keep requests on the mock server.
+  const exporter = new Client({ name: "ui-test", version: "1" });
+  try {
+    await exporter.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve("src/mcp.ts")],
+        env: {
+          SKIN_STUDIO_DATA: env.SKIN_STUDIO_DATA,
+          MINESKIN_API_BASE: env.MINESKIN_API_BASE,
+        },
+      }),
+    );
+    const out = await exporter.callTool({
+      name: "export_skin",
+      arguments: { id: 1, revision: 2 },
+    });
+    assert.equal(
+      JSON.parse((out.content as { text: string }[])[0].text).mineSkin.url,
+      "https://minesk.in/demo99",
+    );
+  } finally {
+    await exporter.close();
+  }
+  await page.getByTitle("Ajanın MineSkin bağlantısı hazır").waitFor();
+  await page.reload();
+  await rev(2);
+  await btn("MineSkin'e yükle").click();
+  await uploadDialog.locator("input[type=checkbox]:checked:enabled").waitFor();
+  await btn("Ajan bağlantısını kopyala").waitFor();
+  await uploadDialog.screenshot({ path: "test-output/agent-upload.png" });
+  await automatic.click();
+  await uploadDialog
+    .locator("input[type=checkbox]:not(:checked):enabled")
+    .waitFor();
+  await btn("MineSkin penceresini kapat").click();
   // Project management, safe duplicates, history and backups.
   await btn("Proje yönetimi").click();
   await page.getByLabel("Proje adı").fill("Deneme");
@@ -447,6 +491,47 @@ try {
   );
   assert.equal(await btn("Kalem").getAttribute("aria-pressed"), "true");
   await rev(9);
+  // The merged 0.8.0 tool set on the detail canvas: bucket, shade,
+  // select/copy/paste and symmetry, then character creation.
+  await btn("Kova").click();
+  await faceCanvas.click({ position: { x: 8, y: bounds.height / 2 } });
+  await rev(10);
+  await btn("Gölgele").click();
+  await faceCanvas.click({ position: { x: 4, y: 4 } });
+  await rev(11);
+  await btn("Seç ve kopyala").click();
+  await faceCanvas.click({ position: { x: 4, y: 4 } });
+  assert.equal(await btn("Yapıştır").getAttribute("aria-pressed"), "true");
+  await faceCanvas.click({ position: { x: (bounds.width * 9) / 16, y: 4 } });
+  await rev(12);
+  assert.deepEqual(
+    (await firstRow()).slice(0, 4),
+    (await firstRow()).slice(16, 20),
+  );
+  await btn("Simetri").click();
+  assert.equal(await btn("Simetri").getAttribute("aria-pressed"), "true");
+  await btn("Yeni proje veya içe aktar").click();
+  await btn("Karakter oluştur").click();
+  await page.getByLabel("Yeni proje adı").fill("Test karakter");
+  await btn("Varyasyonlar").click();
+  await page.locator(".gallery button").nth(1).click();
+  await page.getByLabel("Saç modeli").selectOption("bob");
+  await page
+    .locator("dialog[open]")
+    .screenshot({ path: "test-output/character.png" });
+  await btn("Oluştur").click();
+  await rev(1);
+  await btn("Proje yönetimi").click();
+  await btn("Karakteri düzenle").click();
+  assert.equal(await page.getByLabel("Saç modeli").inputValue(), "bob");
+  await page.getByLabel("Saç modeli").selectOption("curly");
+  await btn("Değişiklikleri uygula").click();
+  await rev(2);
+  await btn("Proje yönetimi").click();
+  await page.getByLabel("Parça adı").fill("Test parçası");
+  await btn("Katmanı kaydet").click();
+  await btn("Parçayı ekle").click();
+  await rev(3);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Proje yönetimi").click();
@@ -459,6 +544,14 @@ try {
   );
   await btn("Yönetimi kapat").click();
   await page.screenshot({ path: "test-output/mobile.png", fullPage: true });
+  await btn("Yeni proje veya içe aktar").click();
+  await page.getByLabel("Karakter önizlemesi").waitFor();
+  assert.ok(
+    await page
+      .locator("dialog[open]")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  );
+  await btn("Yönetimi kapat").click();
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,

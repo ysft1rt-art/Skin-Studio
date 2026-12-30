@@ -102,7 +102,9 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
   }
   const a = await connect(),
     b = await connect();
-  assert.equal((await a.listTools()).tools.length, 17);
+  assert.ok(
+    (await a.listTools()).tools.some((t) => t.name === "generate_skin"),
+  );
   async function call(
     name: string,
     args: Record<string, unknown>,
@@ -116,6 +118,103 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
       ? null
       : { ...JSON.parse(content[0].text), images: content.slice(1) };
   }
+  const alternatives = await call("preview_variants", { eyes: "#6ebbec" });
+  assert.equal(Object.keys(alternatives.recipes).length, 4);
+  assert.equal(alternatives.recipes.B.eyes, "#6ebbec");
+  assert.equal(alternatives.images.length, 1);
+  assert.equal((await call("list_projects", {})).projects.length, 0);
+  const generated = await call("generate_skin", {
+    name: "Shadow",
+    hair: "messy_black",
+    style: "dark_streetwear",
+    eyes: "ice_blue",
+    outfit: "oversized_hoodie",
+    accessories: ["chain", "headphones"],
+    export: true,
+  });
+  assert.ok(
+    generated.valid &&
+      generated.path.endsWith(".png") &&
+      generated.images.length === 1,
+  );
+  const point = { part: "head", face: "front", layer: "outer", x: 0, y: 0 };
+  const { part, face, layer } = point;
+  await call("apply_operations", {
+    id: generated.id,
+    key: generated.layers.hair,
+    operations: [
+      {
+        op: "pixels",
+        part,
+        face,
+        layer,
+        points: [{ x: 0, y: 0, color: "#ff1234" }],
+      },
+    ],
+  });
+  const patched = await call(
+    "edit_character",
+    {
+      id: generated.id,
+      revision: 2,
+      hair: "long_straight",
+      eyes: "#22cc44",
+      render: false,
+    },
+    b,
+  );
+  assert.equal(patched.recipe.hair, "long_straight");
+  assert.deepEqual(patched.changed, ["head", "body"]);
+  assert.equal(
+    (
+      await call("read_face", {
+        id: generated.id,
+        key: generated.layers.hair,
+        part,
+        face,
+        layer,
+      })
+    ).rows[0][0],
+    "#ff1234",
+  );
+  await call("history", { id: generated.id, action: "undo" });
+  assert.equal(
+    (await call("inspect_skin", { id: generated.id })).sheets[0].recipe.hair,
+    "messy_black",
+  );
+  await call("set_locks", { id: generated.id, locks: ["head"] });
+  await call("edit_character", { id: generated.id, hair: "bald" }, b, true);
+  const pants = await call("edit_character", {
+    id: generated.id,
+    pantsColor: "#445577",
+  });
+  assert.deepEqual(pants.changed, ["rightLeg", "leftLeg"]);
+  assert.equal(
+    PNG.sync.read(Buffer.from(pants.images[0].data, "base64")).width,
+    328,
+  );
+  await call("set_locks", { id: generated.id, locks: [] });
+  await call("saved_asset", {
+    action: "save",
+    name: "Test",
+    id: generated.id,
+    key: 0,
+  });
+  assert.equal((await call("list_assets", {})).saved[0].name, "Test");
+  await call("generate_skin", { name: "Missing", saved: ["unknown"] }, b, true);
+  const reused = await call("generate_skin", {
+    name: "Reuse",
+    model: "slim",
+    saved: ["Test"],
+    render: false,
+  });
+  assert.equal(reused.layers["saved:Test"], 8);
+  assert.ok(reused.valid);
+  await call("saved_asset", {
+    action: "apply",
+    name: "Test",
+    id: generated.id,
+  });
   const { id } = await call("create_skin", {
     name: "Deneme",
     model: "classic",
@@ -160,7 +259,7 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
     b,
     true,
   );
-  assert.equal((await call("list_projects", {})).projects.length, 2);
+  assert.equal((await call("list_projects", {})).projects.length, 4);
   await call("apply_operations", {
     id,
     revision: 6,
@@ -168,4 +267,10 @@ test("MCP over stdio, revisions across clients, PNG round trip", async (t) => {
   });
   assert.equal((await call("inspect_skin", { id })).valid, false);
   await call("export_skin", { id, revision: 7 }, b, true);
+  const fixed = await call("repair_skin", { id, revision: 7 });
+  assert.equal(fixed.restored, 64);
+  assert.ok(fixed.valid);
+  assert.equal((await call("repair_skin", { id })).revision, 8);
+  await call("history", { id, action: "undo" });
+  assert.equal((await call("inspect_skin", { id })).valid, false);
 });

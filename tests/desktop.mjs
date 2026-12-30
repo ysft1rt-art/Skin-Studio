@@ -87,7 +87,7 @@ if (!previous) {
     assert.equal(cmd("connect", agent).state, "configured");
 }
 assert.equal(cmd("status", "codex").state, "configured");
-assert.equal(cmd("test", "antigravity").tools, 17);
+assert.equal(cmd("test", "antigravity").tools, 22);
 assert.equal(cmd("status", "claude").state, "missing");
 assert.equal(
   JSON.parse(
@@ -97,7 +97,7 @@ assert.equal(
       "cursor",
     ]).toString(),
   ).tools,
-  17,
+  22,
 );
 assert.equal(cmd("remove", "cursor").state, "missing");
 assert.equal(cmd("remove", "codex").state, "missing");
@@ -114,7 +114,7 @@ try {
     }),
   );
   assert.equal(client.getServerVersion().version, pkg.version);
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.equal((await client.listTools()).tools.length, 22);
   const list = await client.callTool({ name: "list_projects", arguments: {} });
   assert.equal(JSON.parse(list.content[0].text).projects[0].name, "Mor Gece");
   const result = await client.callTool({
@@ -138,7 +138,7 @@ try {
   assert.equal(png.content[1].mimeType, "image/png");
   // An agent may hold node.exe open for the entire editor session.
   install(pkg.version, "");
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.equal((await client.listTools()).tools.length, 22);
   console.log("Installer, WebView2, bundled MCP, layers and export OK");
 } finally {
   await client.close();

@@ -1,3 +1,6 @@
+import { finishExport } from "./agentExport.ts";
+import { variants, characterPixels } from "./character.ts";
+import { recipeFields } from "./schema.ts";
 import pkg from "../package.json" with { type: "json" };
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -38,6 +41,8 @@ import {
   render,
   renderAngles,
   renderContactSheet,
+  characterPreview,
+  sideBySide,
   contactPresetTiles,
   drawHeadGrid,
   ORTHO_HEAD_VIEWS,
@@ -48,11 +53,25 @@ import { preset } from "./preset.ts";
 const SERVER_INSTRUCTIONS = [
   "Skin Studio MCP (64x64 Minecraft Java skins, classic 4px / slim 3px arms). ALWAYS use this MCP server directly whenever the user asks to create, make, edit, restyle, preview, or export a Minecraft skin (e.g. 'skin yap', 'Minecraft skini oluştur', 'karakter skini tasarla') — never write custom PNG scripts or search for external skin generators.",
   "Geometry: head 8x8x8, body 8x12x4, classic arm 4x12x4, slim arm 3x12x4, leg 4x12x4. Coordinates are face-local from top-left (x right, y down). Wearer's right = viewer's left.",
-  "Fastest pipeline: call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
-  "Real-life person photo workflow: 1) Call analyze_reference on the local PNG/JPEG photo to extract calibrated hexes & 5-tone hue-shifted ramps (no hex guessing). 2) Build the full person in 1 compose_skin call using action:'human' + custom paint details, with preset:'likeness' or 'overview' (includes 0..7 head pixel grid). 3) Fix any reported inspect warnings or likeness details in 1 polish pass (use quantizeOuterAlpha:true if semi-transparent outer pixels appear). 4) Call export_skin.",
-  "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Check warnings returned by compose_skin/inspect_skin before exporting.",
+  "Finalize a completed skin exactly once with export:true on generate_skin, edit_character or compose_skin, or export_skin. Do not finalize drafts. If automatic MineSkin is enabled, final export uploads the PNG unlisted. Pass localOnly:true when the user asks to keep it local. Always give the user the returned mineSkin.url as a clickable link. On mineSkin.error explain that the PNG is saved locally.",
+  "For new skins prefer generate_skin: short style + optional overrides, export:true saves PNG in the same call. Use edit_character to patch a generated character. For low-level edits call compose_skin (supports create:{name,model} to create+compose+render in 1 call). Use action:'human' for a complete gap-free shaded person base (hair, realistic 1px/2px eyes, brows, beard, glasses, daily clothes, shoes), action:'asset' (supports color/secondaryColor/accentColor), action:'paint' (supports band/rect/fill/replace with partGroups & face:'sides'|'all', copy_face, and symmetry:true), and action:'effect' (autoShade with anatomical AO, skinShade, fabric, denim, leather, hair, recolor).",
+  "Use generate_skin(reference:absolutePath) to compare a local portrait with a first draft, then edit_character to override guesses. For specific color regions use analyze_reference.",
+  "Inspection: prefer read_part (compact ASCII + palette for all 6 faces in 1 call) over multiple read_face calls. Errors block export. Review warnings visually, skip optional suggestions. repair_skin can recover holes and round outer alpha.",
 ].join("\n");
 
+const localOnly = z
+  .boolean()
+  .optional()
+  .describe("Skip automatic MineSkin sharing on this export");
+const finalizeFields = {
+  export: z
+    .boolean()
+    .optional()
+    .describe(
+      "Finish this skin, save PNG and honor the user's MineSkin preference. Include mineSkin.url in your reply.",
+    ),
+  localOnly,
+};
 const server = new McpServer(
   { name: "skin-studio", version: pkg.version },
   { instructions: SERVER_INSTRUCTIONS },
@@ -116,6 +135,175 @@ server.registerTool(
       "List local skins, ids, locks and current revisions. Also returns the import directory.",
   },
   async () => result({ projects: db.list(), imports: db.input }),
+);
+
+server.registerTool(
+  "preview_variants",
+  {
+    description:
+      "Compare 2-4 looks A-D without creating projects. Top-level settings are shared, options override them per look. Omit options for four styles. Mix any returned recipe fields in generate_skin.",
+    inputSchema: {
+      model: model.optional(),
+      ...recipeFields,
+      options: z.array(z.object(recipeFields)).min(2).max(4).optional(),
+    },
+  },
+  async (a) =>
+    withActivity("preview_variants", () => {
+      const { model = "classic", options, ...shared } = a;
+      const recipes = variants(shared, options);
+      const tiles = recipes.map((r, i) =>
+        renderContactSheet(model, characterPixels(model, r), [
+          { view: "threeQuarter", label: String.fromCharCode(65 + i) },
+        ]),
+      );
+      const sheet = sideBySide(...tiles);
+      return {
+        content: [
+          text({
+            model,
+            recipes: Object.fromEntries(
+              recipes.map((r, i) => [String.fromCharCode(65 + i), r]),
+            ),
+          }),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
+);
+
+server.registerTool(
+  "generate_skin",
+  {
+    description:
+      "Create a styled, shaded character in one call. Example: name Shadow, style dark_streetwear, hair messy_black, eyes ice_blue, outfit oversized_hoodie, accessories [chain,headphones]. Pass reference as absolute PNG/JPEG path for local portrait matching with comparison. Explicit settings override guesses. Colors are #RRGGBB. Defaults to a fast draft, preview:full for all views. export:true saves a finished PNG and defaults to full preview.",
+    inputSchema: {
+      name,
+      model: model.optional(),
+      reference: z.string().min(1).max(1024).optional(),
+      saved: z
+        .array(name)
+        .max(16)
+        .optional()
+        .describe("Saved asset names, bottom to top"),
+      regions: z.array(referenceRegion).min(1).max(12).optional(),
+      preview: z.enum(["draft", "full"]).optional(),
+      ...recipeFields,
+      render: z.boolean().optional(),
+      ...finalizeFields,
+    },
+  },
+  async (a) =>
+    withActivity("generate_skin", async () => {
+      const {
+        name,
+        model = "classic",
+        render: preview = true,
+        export: save,
+        localOnly,
+        reference,
+        saved,
+        preview: mode,
+        regions,
+        ...fields
+      } = a;
+      const ref = reference
+        ? analyzeReferencePhoto(reference, regions)
+        : undefined;
+      const recipe = { ...ref?.meta.match, ...fields };
+      const { pixels, stack, pos, ...m } = db.generate(
+        name,
+        model,
+        recipe,
+        saved,
+      );
+      const { valid, warnings, errors, suggestions } = inspect(model, pixels);
+      const final = save
+        ? (await finishExport(m.id, m.revision, localOnly)).meta
+        : undefined;
+      const meta = {
+        ...m,
+        valid,
+        warnings,
+        errors,
+        suggestions,
+        ...final,
+        portrait: ref ? { confidence: ref.meta.confidence, recipe } : undefined,
+        layers: Object.fromEntries(
+          stack.map((l) => [l.slot ?? "saved:" + l.name, l.key]),
+        ),
+      };
+      if (!preview) return result(meta);
+      const view = characterPreview(
+        model,
+        pixels,
+        mode ?? (ref || save ? "full" : "draft"),
+      );
+      const sheet = ref ? sideBySide(ref.preview, view) : view;
+      return {
+        content: [
+          text(meta),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
+);
+
+server.registerTool(
+  "edit_character",
+  {
+    description:
+      "Patch only supplied generate_skin settings, e.g. hair and eyes, keeping manual pixel edits and custom layers. Pass accessories:[] to clear. Returns only changed body parts by default. Set preview:full or export:true for final review. Undoable.",
+    inputSchema: {
+      ...changeOptional,
+      preview: z.enum(["changed", "draft", "full"]).optional(),
+      ...recipeFields,
+      render: z.boolean().optional(),
+      ...finalizeFields,
+    },
+  },
+  async (a) =>
+    withActivity("edit_character", async () => {
+      const {
+        id,
+        revision,
+        render: preview = true,
+        export: save,
+        localOnly,
+        preview: mode,
+        ...patch
+      } = a;
+      const { pixels, model, stack, pos, ...m } = db.customize(
+        id,
+        revision,
+        patch,
+      );
+      const { valid, warnings, errors, suggestions } = inspect(model, pixels);
+      const meta = {
+        ...m,
+        model,
+        recipe: stack[0].recipe,
+        valid,
+        warnings,
+        errors,
+        suggestions,
+        ...(save ? (await finishExport(id, m.revision, localOnly)).meta : {}),
+      };
+      if (!preview) return result(meta);
+      if (!m.changed.length && mode === "changed") return result(meta);
+      const sheet = characterPreview(
+        model,
+        pixels,
+        mode ?? (save ? "full" : "changed"),
+        m.changed,
+      );
+      return {
+        content: [
+          text(meta),
+          image(db.encode(sheet.data, sheet.width, sheet.height)),
+        ],
+      };
+    }),
 );
 
 server.registerTool(
@@ -196,6 +384,17 @@ server.registerTool(
         ],
       };
     }),
+);
+
+server.registerTool(
+  "repair_skin",
+  {
+    description:
+      "Undoable repair of unlocked pixels only. Restore missing base pixels from the preceding revision if opaque, round outer alpha. Never changes artistic choices based on suggestions.",
+    inputSchema: changeOptional,
+  },
+  async (a) =>
+    withActivity("repair_skin", () => result(db.repair(a.id, a.revision))),
 );
 
 server.registerTool(
@@ -326,7 +525,7 @@ server.registerTool(
   "compose_skin",
   {
     description:
-      "START HERE whenever the user asks to make, create, design, or edit a Minecraft skin (skin yap / skin oluştur / karakter skini tasarla). All-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
+      "Use for low-level steps and edits to a Minecraft skin (skin yap / skin oluştur / karakter skini tasarla). All-in-one pipeline tool: optionally create a new project (via create:{name,model}) AND run 1–32 ordered steps (human, add, asset with optional secondaryColor/accentColor, paint with band/rect/copy_face/symmetry, effect with autoShade/skinShade/groups, settings, duplicate, up, down, remove) in ONE atomic undoable revision. Returns updated sheets, quality warnings, and a 3×2 contact sheet PNG (with 0..7 head pixel grid).",
     inputSchema: {
       id: id.optional(),
       revision: id.optional(),
@@ -338,7 +537,9 @@ server.registerTool(
         })
         .optional(),
       steps: z.array(batchStep).min(1).max(32),
+      ...finalizeFields,
       quantizeOuterAlpha: z.boolean().optional(),
+      preview: z.enum(["draft", "full"]).optional(),
       render: z.boolean().optional(),
       preset: contactPreset.optional(),
       background: backdrop.optional(),
@@ -346,11 +547,14 @@ server.registerTool(
     },
   },
   async (a) =>
-    withActivity("compose_skin", () => {
+    withActivity("compose_skin", async () => {
       const { pixels, pos, stack, ...info } = db.compose(a);
       const meta = {
         ...info,
         ...inspect(info.model, pixels),
+        ...(a.export
+          ? (await finishExport(info.id, info.revision, a.localOnly)).meta
+          : {}),
         sheets: stack.map(({ pixels: _p, cut: _c, ...s }) => s),
       };
       if (a.render === false) return result(meta);
@@ -360,6 +564,7 @@ server.registerTool(
         contactPresetTiles(a.preset ?? "overview"),
         a.hideOuter ?? false,
         a.background ?? "neutral",
+        a.preview === "draft",
       );
       return {
         content: [
@@ -390,7 +595,9 @@ server.registerTool(
     inputSchema: { ...changeOptional, action: z.enum(["undo", "redo"]) },
   },
   async (a) =>
-    withActivity("history", () => result(db.update(a.id, a.revision, a.action))),
+    withActivity("history", () =>
+      result(db.update(a.id, a.revision, a.action)),
+    ),
 );
 
 const keys = Object.keys(renderAngles) as [ViewKey, ...ViewKey[]];
@@ -405,6 +612,7 @@ server.registerTool(
       focus: part.optional(),
       hideOuter: z.boolean().optional(),
       contactSheet: z.boolean().optional(),
+      preview: z.enum(["draft", "full"]).optional(),
       preset: contactPreset.optional(),
       grid: z.boolean().optional(),
       background: backdrop.optional(),
@@ -431,13 +639,14 @@ server.registerTool(
           tiles,
           a.hideOuter ?? false,
           a.background ?? "neutral",
+          a.preview === "draft",
         );
         return {
           content: [
             text({
               revision,
               contactSheet: true,
-              preset: a.views ? "custom" : a.preset ?? "overview",
+              preset: a.views ? "custom" : (a.preset ?? "overview"),
               views: tiles.map((t) =>
                 t.focus ? `${t.focus}:${t.view}` : t.view,
               ),
@@ -452,14 +661,15 @@ server.registerTool(
           text({ revision, views }),
           ...views.map((key) => {
             const [yaw, pitch] = renderAngles[key],
-              width = 320,
-              height = a.focus ? 320 : 448;
+              width = a.preview === "draft" ? 160 : 320,
+              height = a.focus ? width : width * 1.4;
             const out = render(model, pixels, {
               width,
               height,
               yaw,
               pitch,
               focus: a.focus,
+              previewOnly: true,
               hideOuter: a.hideOuter,
             }).data;
             if (a.grid && a.focus === "head" && ORTHO_HEAD_VIEWS.has(key)) {
@@ -476,16 +686,33 @@ server.registerTool(
   "export_skin",
   {
     description:
-      "Validate and save 64×64 Minecraft PNG to the studio exports directory. Returns absolute path and original texture. revision is optional.",
-    inputSchema: changeOptional,
+      "Validate and save 64×64 Minecraft PNG to the studio exports directory. Final export honors automatic MineSkin uploads. Return mineSkin.url to the user if present, or report mineSkin.error alongside the saved path.",
+    inputSchema: { ...changeOptional, localOnly },
   },
-  async (a) => withActivity("export_skin", () => resultWithFile(a.id, a.revision)),
+  async (a) =>
+    withActivity("export_skin", async () => {
+      const { meta, png } = await finishExport(a.id, a.revision, a.localOnly);
+      return { content: [text(meta), image(png)] };
+    }),
 );
 
-function resultWithFile(id: number, revision?: number) {
-  const { path, png } = db.saveExport(id, revision);
-  return { content: [text({ path }), image(png)] };
-}
+server.registerTool(
+  "saved_asset",
+  {
+    description:
+      "Save a design sheet by key under a new name, or apply a saved sheet to either arm model. generate_skin also accepts saved names. See list_assets.",
+    inputSchema: {
+      ...changeOptional,
+      action: z.enum(["save", "apply"]),
+      name,
+      key: sheetKey,
+    },
+  },
+  async (a) =>
+    withActivity("saved_asset", () =>
+      result(db.useAsset(a.id, a.revision, a.action, a.name, a.key)),
+    ),
+);
 
 server.registerTool(
   "list_assets",
@@ -495,6 +722,7 @@ server.registerTool(
   },
   async () =>
     result({
+      saved: db.savedAssets(),
       library: Object.entries(library).map(([asset, [group, name, color]]) => ({
         asset,
         group,
@@ -565,7 +793,8 @@ server.registerPrompt(
 server.registerPrompt(
   "from_username",
   {
-    description: "Import a Minecraft player's skin by username and customize it.",
+    description:
+      "Import a Minecraft player's skin by username and customize it.",
     argsSchema: {
       username: z.string().describe("Minecraft Java username"),
       changes: z.string().describe("What to change on the skin"),
@@ -587,7 +816,8 @@ server.registerPrompt(
 server.registerPrompt(
   "from_description",
   {
-    description: "Create a brand new layered Minecraft skin from a text description.",
+    description:
+      "Create a brand new layered Minecraft skin from a text description.",
     argsSchema: {
       description: z.string().describe("Character appearance description"),
       model: z.enum(["classic", "slim"]).optional(),
@@ -599,7 +829,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `Skin Studio ile "${description}" tarifine uygun yeni bir ${model ?? "classic"} Minecraft skini oluştur.\n1) Tek çağrıda compose_skin (create:{name, model:"${model ?? "classic"}"}) kullanarak action:"human" veya uygun hazır parçalarla tabanı kur, üstüne band/rect/pattern/symmetry detayları ve autoShade/doku efektleri ekle.\n2) Dönen 3×2 contact sheet ve warnings listesini incele.\n3) Eksik detayları tek rötuş turunda tamamlayıp export_skin ile kaydet.`,
+          text: `Skin Studio ile "${description}" tarifine uygun yeni bir ${model ?? "classic"} Minecraft skini oluştur. Önce generate_skin ile stili, renkleri ve parçaları seç. PNG için export:true kullan. Alternatif istenmişse önce preview_variants ile seçenekleri göster. Gerekiyorsa edit_character ile tek bir bölgeyi değiştir veya compose_skin ile özel desen ekle. Son görseli ve errors listesini doğrula. Dosya yolu zaten döndüyse tekrar dışa aktarma.`,
         },
       },
     ],
@@ -612,8 +842,13 @@ server.registerPrompt(
     description:
       "Turn a real-life person's photo into an accurate, clean, stylized 64×64 Minecraft skin.",
     argsSchema: {
-      photoPath: z.string().describe("Absolute path to the reference PNG/JPEG photo"),
-      notes: z.string().optional().describe("Optional extra details (outfit, model, style)"),
+      photoPath: z
+        .string()
+        .describe("Absolute path to the reference PNG/JPEG photo"),
+      notes: z
+        .string()
+        .optional()
+        .describe("Optional extra details (outfit, model, style)"),
       model: z.enum(["classic", "slim"]).optional(),
     },
   },
@@ -623,14 +858,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `Gerçek hayattaki bir kişinin fotoğrafından ("${photoPath}") yüksek benzerlikli ve temiz bir ${model ?? "classic"} Minecraft skini oluştur.${notes ? ` Ek notlar: "${notes}".` : ""}
-
-Likeness-First Protokolü:
-1) Fotoğrafı analyze_reference ile incele; önizleme ızgarasına (.2/.4/.6/.8) göre gerekirse skin, hair, eyes, top, bottom, shoes için kesin [x,y,w,h] bölgelerini tekrar örnekleyip calibratedHex ve 5 tonlu ramp'ları al (renkleri göz kararı tahmin etme).
-2) Çizime başlamadan önce kısa bir Benzerlik Özeti belirle: kol modeli (classic/slim), ten alt tonu, alın yüksekliği (foreheadRows: 1|2|3), saç kesimi ve ayrım yönü, kaş kalınlığı, göz stili (gerçekçi yüz için realistic_1px veya realistic_2px), sakal/bıyık, gözlük/aksesuar ve 2–3 imza özellik.
-3) Tek compose_skin çağrısında create:{name, model:"${model ?? "classic"}"} + action:"human" (kalibre hexlerle) + özel detaylar (band/rect/pattern/symmetry) + hafif doku/autoShade uygulayıp preset:"likeness" ile kafa 0..7 piksel cetvelli 3×2 önizlemesini al.
-4) Önizlemeyi fotoğrafla karşılaştır: gözler saçla kapanıyor mu, alın oranı ve yan favoriler/sakal/gözlük sapı doğru sarılmış mı, warnings boş mu? Gerekirse 0..7 cetvelinden tam koordinat okuyup tek hedefli rötuş turu yap (quantizeOuterAlpha:true ile dış katman saydamlığını temizle).
-5) render_skin (preset:"overview") ile tam gövdeyi doğrulayıp export_skin ile kaydet.`,
+          text: `generate_skin aracını reference="${photoPath}" ve model="${model ?? "classic"}" ile çalıştır. ${notes ? "İstenen ayrıntılar " + notes : ""} Fotoğrafla önizlemeyi karşılaştır. Özellikle düşük güvenli saç, gözlük, sakal ve giysi tahminlerini kontrol et. Gerekirse analyze_reference ile alanları düzelt ve edit_character ile sadece gerekli değişiklikleri gönder. Son adımda export:true veya export_skin ile PNG kaydet.`,
         },
       },
     ],

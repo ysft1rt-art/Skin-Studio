@@ -13,6 +13,7 @@ export type MineSkinUploadOptions = {
   baseUrl?: string;
   pollIntervalMs?: number;
   maxPolls?: number;
+  signal?: AbortSignal;
 };
 
 export type MineSkinCommands = {
@@ -119,7 +120,9 @@ function normalizeSkin(
   const uuid = typeof skin.uuid === "string" ? skin.uuid : "";
   const shortId = typeof skin.shortId === "string" ? skin.shortId : "";
   const textureUrl =
-    (typeof skin.texture?.url === "object" ? skin.texture.url?.skin : undefined) ||
+    (typeof skin.texture?.url === "object"
+      ? skin.texture.url?.skin
+      : undefined) ||
     (typeof skin.texture?.url === "string" ? skin.texture.url : undefined) ||
     skin.url ||
     "";
@@ -178,6 +181,10 @@ export async function uploadToMineSkin(
   const pollIntervalMs = options.pollIntervalMs ?? 1200;
   const maxPolls = options.maxPolls ?? 25;
 
+  const timeout = (ms: number) =>
+    options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(ms)])
+      : AbortSignal.timeout(ms);
   const form = new FormData();
   const bytes = new Uint8Array(options.png.byteLength);
   bytes.set(options.png);
@@ -197,7 +204,7 @@ export async function uploadToMineSkin(
       method: "POST",
       headers,
       body: form,
-      signal: AbortSignal.timeout(20000),
+      signal: timeout(20000),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -211,7 +218,10 @@ export async function uploadToMineSkin(
   const data = await readJson(res);
   if (!res.ok) throw Error(parseError(res.status, data));
 
-  if (data?.skin && (data.skin.uuid || data.skin.shortId || data.skin.texture)) {
+  if (
+    data?.skin &&
+    (data.skin.uuid || data.skin.shortId || data.skin.texture)
+  ) {
     return normalizeSkin(data.skin, cleanName, options.variant, visibility);
   }
 
@@ -222,13 +232,14 @@ export async function uploadToMineSkin(
 
   for (let attempt = 0; attempt < maxPolls; attempt++) {
     await sleep(pollIntervalMs);
+    if (options.signal?.aborted) break;
     let pollRes: Response;
     try {
       pollRes = await fetch(
         `${baseUrl}/v2/queue/${encodeURIComponent(jobId)}`,
         {
           headers,
-          signal: AbortSignal.timeout(15000),
+          signal: timeout(15000),
         },
       );
     } catch {

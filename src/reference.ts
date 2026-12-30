@@ -1,8 +1,15 @@
+import { locatePortrait, matchPortrait } from "./portrait.ts";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
-import { buildRamp, rgbToHex, type ColorRamp, type RGB, type ToneMode } from "./color.ts";
+import {
+  buildRamp,
+  rgbToHex,
+  type ColorRamp,
+  type RGB,
+  type ToneMode,
+} from "./color.ts";
 import { blendPixel, drawText } from "./render.ts";
 
 export type ReferenceRegion = {
@@ -59,6 +66,11 @@ export function decodePhoto(filePath: string): {
   const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8;
 
   if (isPng) {
+    if (
+      bytes.length < 24 ||
+      bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 48000000
+    )
+      throw Error("PNG boyutu geçersiz veya 48 MP sınırını aşıyor");
     const parsed = PNG.sync.read(bytes);
     return {
       width: parsed.width,
@@ -80,7 +92,9 @@ export function decodePhoto(filePath: string): {
       data: parsed.data,
     };
   }
-  throw Error("Desteklenen referans fotoğraf formatları: PNG ve JPEG (.png, .jpg, .jpeg)");
+  throw Error(
+    "Desteklenen referans fotoğraf formatları: PNG ve JPEG (.png, .jpg, .jpeg)",
+  );
 }
 
 /**
@@ -121,7 +135,8 @@ function estimateWhiteBalance(
     avgB = sumB / count;
   const avg = (avgR + avgG + avgB) / 3;
   // Blend 45% toward neutral and clamp gains to [0.85, 1.15] so natural tones stay faithful
-  const gain = (c: number) => clamp(1 + (avg / Math.max(1, c) - 1) * 0.45, 0.85, 1.15);
+  const gain = (c: number) =>
+    clamp(1 + (avg / Math.max(1, c) - 1) * 0.45, 0.85, 1.15);
   return [gain(avgR), gain(avgG), gain(avgB)];
 }
 
@@ -191,10 +206,16 @@ function extractDominantClusters(
     x1 = Math.ceil(width * 0.92);
   const y0 = Math.floor(height * 0.05),
     y1 = Math.ceil(height * 0.95);
-  const step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 3600)));
+  const step = Math.max(
+    1,
+    Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 3600)),
+  );
 
   // Quantize into 16x16x16 bins then greedily merge nearby bins
-  const bins = new Map<number, { count: number; r: number; g: number; b: number }>();
+  const bins = new Map<
+    number,
+    { count: number; r: number; g: number; b: number }
+  >();
   let total = 0;
   for (let y = y0; y < y1; y += step) {
     for (let x = x0; x < x1; x += step) {
@@ -239,9 +260,18 @@ function extractDominantClusters(
     if (existing) {
       const nextCount = existing.count + item.count;
       existing.rgb = [
-        Math.round((existing.rgb[0] * existing.count + item.rgb[0] * item.count) / nextCount),
-        Math.round((existing.rgb[1] * existing.count + item.rgb[1] * item.count) / nextCount),
-        Math.round((existing.rgb[2] * existing.count + item.rgb[2] * item.count) / nextCount),
+        Math.round(
+          (existing.rgb[0] * existing.count + item.rgb[0] * item.count) /
+            nextCount,
+        ),
+        Math.round(
+          (existing.rgb[1] * existing.count + item.rgb[1] * item.count) /
+            nextCount,
+        ),
+        Math.round(
+          (existing.rgb[2] * existing.count + item.rgb[2] * item.count) /
+            nextCount,
+        ),
       ];
       existing.count = nextCount;
     } else if (merged.length < maxClusters) {
@@ -280,10 +310,16 @@ function buildAnnotatedPreview(
   const syStep = height / outH;
   for (let y = 0; y < outH; y++) {
     const sy0 = Math.floor(y * syStep);
-    const sy1 = Math.max(sy0 + 1, Math.min(height, Math.ceil((y + 1) * syStep)));
+    const sy1 = Math.max(
+      sy0 + 1,
+      Math.min(height, Math.ceil((y + 1) * syStep)),
+    );
     for (let x = 0; x < outW; x++) {
       const sx0 = Math.floor(x * sxStep);
-      const sx1 = Math.max(sx0 + 1, Math.min(width, Math.ceil((x + 1) * sxStep)));
+      const sx1 = Math.max(
+        sx0 + 1,
+        Math.min(width, Math.ceil((x + 1) * sxStep)),
+      );
       let r = 0,
         g = 0,
         b = 0,
@@ -307,10 +343,12 @@ function buildAnnotatedPreview(
 
   // Draw 0.0..1.0 normalized grid lines every 0.2 so the agent can pick exact regions
   for (let k = 1; k < 5; k++) {
-    const gx = Math.round((k * 0.2) * outW);
-    const gy = Math.round((k * 0.2) * outH);
-    for (let px = 0; px < outW; px++) blendPixel(out, outW, outH, px, gy, 255, 255, 255, 0.28);
-    for (let py = 0; py < outH; py++) blendPixel(out, outW, outH, gx, py, 255, 255, 255, 0.28);
+    const gx = Math.round(k * 0.2 * outW);
+    const gy = Math.round(k * 0.2 * outH);
+    for (let px = 0; px < outW; px++)
+      blendPixel(out, outW, outH, px, gy, 255, 255, 255, 0.28);
+    for (let py = 0; py < outH; py++)
+      blendPixel(out, outW, outH, gx, py, 255, 255, 255, 0.28);
     drawText(out, outW, outH, gx + 2, 4, `.${k * 2}`, [255, 255, 255], 1);
     drawText(out, outW, outH, 4, gy + 2, `.${k * 2}`, [255, 255, 255], 1);
   }
@@ -327,8 +365,16 @@ function buildAnnotatedPreview(
     const col = colors[idx % colors.length];
     const x0 = clamp(Math.round(reg.box.x * outW), 0, outW - 1);
     const y0 = clamp(Math.round(reg.box.y * outH), 0, outH - 1);
-    const x1 = clamp(Math.round((reg.box.x + reg.box.w) * outW), x0 + 1, outW - 1);
-    const y1 = clamp(Math.round((reg.box.y + reg.box.h) * outH), y0 + 1, outH - 1);
+    const x1 = clamp(
+      Math.round((reg.box.x + reg.box.w) * outW),
+      x0 + 1,
+      outW - 1,
+    );
+    const y1 = clamp(
+      Math.round((reg.box.y + reg.box.h) * outH),
+      y0 + 1,
+      outH - 1,
+    );
     for (let px = x0; px <= x1; px++) {
       blendPixel(out, outW, outH, px, y0, col[0], col[1], col[2], 0.9);
       blendPixel(out, outW, outH, px, y1, col[0], col[1], col[2], 0.9);
@@ -337,7 +383,16 @@ function buildAnnotatedPreview(
       blendPixel(out, outW, outH, x0, py, col[0], col[1], col[2], 0.9);
       blendPixel(out, outW, outH, x1, py, col[0], col[1], col[2], 0.9);
     }
-    drawText(out, outW, outH, x0 + 3, Math.max(2, y0 + 3), reg.label.slice(0, 8), col, 1);
+    drawText(
+      out,
+      outW,
+      outH,
+      x0 + 3,
+      Math.max(2, y0 + 3),
+      reg.label.slice(0, 8),
+      col,
+      1,
+    );
   });
 
   return { data: out, width: outW, height: outH };
@@ -350,15 +405,32 @@ export function analyzeReferencePhoto(
   const { width, height, data } = decodePhoto(filePath);
   const gains = estimateWhiteBalance(data, width, height);
 
+  const estimate = locatePortrait(data, width, height);
   const requested: ReferenceRegion[] =
     regions && regions.length > 0
       ? regions
-      : [
-          { label: "HAIR", x: 0.36, y: 0.08, w: 0.28, h: 0.12, mode: "hair" },
-          { label: "SKIN", x: 0.4, y: 0.26, w: 0.2, h: 0.16, mode: "skin" },
-          { label: "TOP", x: 0.34, y: 0.58, w: 0.32, h: 0.22, mode: "standard" },
-          { label: "BOT", x: 0.36, y: 0.82, w: 0.28, h: 0.14, mode: "standard" },
-        ];
+      : estimate.confidence !== "fallback"
+        ? estimate.regions
+        : [
+            { label: "HAIR", x: 0.36, y: 0.08, w: 0.28, h: 0.12, mode: "hair" },
+            { label: "SKIN", x: 0.4, y: 0.26, w: 0.2, h: 0.16, mode: "skin" },
+            {
+              label: "TOP",
+              x: 0.34,
+              y: 0.58,
+              w: 0.32,
+              h: 0.22,
+              mode: "standard",
+            },
+            {
+              label: "BOT",
+              x: 0.36,
+              y: 0.82,
+              w: 0.28,
+              h: 0.14,
+              mode: "standard",
+            },
+          ];
 
   const sampled: SampledRegion[] = requested.map((reg) => {
     const mode: ToneMode =
@@ -381,7 +453,13 @@ export function analyzeReferencePhoto(
     };
   });
 
-  const dominantColors = extractDominantClusters(data, width, height, gains, 10);
+  const dominantColors = extractDominantClusters(
+    data,
+    width,
+    height,
+    gains,
+    10,
+  );
   const preview = buildAnnotatedPreview(data, width, height, sampled);
 
   return {
@@ -392,9 +470,11 @@ export function analyzeReferencePhoto(
       whiteBalanceGain: gains.map((g) => Math.round(g * 1000) / 1000),
       defaultRegionsUsed: !regions || regions.length === 0,
       sampledRegions: sampled,
+      face: estimate.face,
+      confidence: estimate.confidence,
+      match: matchPortrait(estimate, sampled),
       dominantColors,
-      tip:
-        "Önizlemedeki .2/.4/.6/.8 ızgarasına bakarak skin/hair/eyes/top/bottom için kesin [x,y,w,h] bölgeleri verip tekrar analyze_reference çağırabilirsin; ardından calibratedHex ve ramp değerlerini compose_skin -> human adımında kullan.",
+      tip: "Tek kişilik önden portre için yaklaşık eşleşme. fallback sabit kutular kullanır. generate_skin(reference) ile uygula veya skin/hair/eyes/top/bottom/shoes bölgelerini ve stil tahminlerini düzelt.",
     },
     preview,
   };

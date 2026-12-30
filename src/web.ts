@@ -11,7 +11,7 @@ import {
   updateStatus,
 } from "./maintenance.ts";
 import { isThemeId, isThemeSetting } from "./themes.ts";
-import { name, model, editSheet } from "./schema.ts";
+import { name, model, editSheet, recipeFields } from "./schema.ts";
 import { preset } from "./preset.ts";
 import pkg from "../package.json" with { type: "json" };
 import { actions, agentIds, manage, overview } from "./agents.ts";
@@ -37,7 +37,7 @@ function writeEvents(payload: string) {
   }
 }
 function broadcast(source: "ui" | "agent") {
-  const list = db.list();
+  const list = db.list(false, true);
   writeEvents(
     `data: ${JSON.stringify({ source, projects: list, ts: Date.now() })}\n\n`,
   );
@@ -71,10 +71,37 @@ async function backgroundUpdateCheck() {
 const commands = z.discriminatedUnion("cmd", [
   z
     .object({
+      cmd: z.literal("asset"),
+      ...change,
+      name,
+      action: z.enum(["save", "apply"]),
+      key: z.number().int().nonnegative().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("character"),
+      name,
+      model,
+      recipe: z.object(recipeFields).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      cmd: z.literal("customize"),
+      ...change,
+      recipe: z.object(recipeFields).strict(),
+    })
+    .strict(),
+  z
+    .object({
       cmd: z.literal("stroke"),
       ...change,
       key: z.number().int().nonnegative(),
-      ops: ops.refine((list) => list.every((op) => op.op === "pixels")),
+      symmetry: z.boolean().optional(),
+      ops: ops.refine((list) =>
+        list.every((op) => op.op === "pixels" || op.op === "flood"),
+      ),
     })
     .strict(),
   z
@@ -118,6 +145,7 @@ const commands = z.discriminatedUnion("cmd", [
     .object({
       cmd: z.literal("settings"),
       agentsSeen: z.literal(true).optional(),
+      autoMineSkin: z.boolean().optional(),
       theme: z.string().refine(isThemeSetting).optional(),
       active: id.optional(),
     })
@@ -175,9 +203,16 @@ async function run(c: z.infer<typeof commands>) {
         action: "paint",
         key: c.key,
         ops: c.ops,
+        symmetry: c.symmetry,
       });
     case "sheet":
       return db.update(c.id, c.revision, c.op);
+    case "asset":
+      return db.useAsset(c.id, c.revision, c.action, c.name, c.key);
+    case "character":
+      return { id: db.generate(c.name, c.model, c.recipe).id };
+    case "customize":
+      return { id: db.customize(c.id, c.revision, c.recipe, true).id };
     case "create":
       return db.create(
         c.name,
@@ -185,7 +220,11 @@ async function run(c: z.infer<typeof commands>) {
         preset(c.model, c.template === "blank"),
       );
     case "import_png":
-      return db.create(c.name, c.model, db.decode(Buffer.from(c.png, "base64")));
+      return db.create(
+        c.name,
+        c.model,
+        db.decode(Buffer.from(c.png, "base64")),
+      );
     case "import_username": {
       const skin = await db.fetchMinecraftSkin(c.username);
       return db.create(c.name || skin.name, skin.model, skin.pixels);
@@ -194,15 +233,19 @@ async function run(c: z.infer<typeof commands>) {
       return db.update(c.id, c.revision, c.action);
     case "settings":
       if (c.agentsSeen) db.setSetting("agentsSeen", "1");
+      if (c.autoMineSkin !== undefined)
+        db.setSetting("autoMineSkin", c.autoMineSkin ? "1" : "0");
       if (c.theme) db.setSetting("theme", c.theme);
       if (c.active) db.setSetting("active", String(c.active));
       return {
+        autoMineSkin: db.setting("autoMineSkin") === "1",
         active: Number(db.setting("active")) || null,
         theme: db.setting("theme"),
       };
     case "library":
       return {
         data: db.home,
+        saved: db.savedAssets(),
         version: pkg.version,
         archived: db.list(true),
         backups: db.snapshots(),
@@ -304,11 +347,13 @@ const server = createServer(async (req, res) => {
       Connection: "keep-alive",
     });
     res.write(
-      `data: ${JSON.stringify({ source: "init", projects: db.list(), ts: Date.now() })}\n\n`,
+      `data: ${JSON.stringify({ source: "init", projects: db.list(false, true), ts: Date.now() })}\n\n`,
     );
     const currentActivity = db.getAgentActivity();
     if (currentActivity) {
-      res.write(`event: activity\ndata: ${JSON.stringify(currentActivity)}\n\n`);
+      res.write(
+        `event: activity\ndata: ${JSON.stringify(currentActivity)}\n\n`,
+      );
     }
     sseClients.add(res);
     req.on("close", () => sseClients.delete(res));
@@ -319,7 +364,9 @@ const server = createServer(async (req, res) => {
     if (
       req.method === "POST" &&
       path === "/api" &&
-      req.headers["content-type"]?.toLowerCase().startsWith("application/json") &&
+      req.headers["content-type"]
+        ?.toLowerCase()
+        .startsWith("application/json") &&
       req.headers.origin === origin
     ) {
       const chunks: Buffer[] = [];
@@ -337,6 +384,9 @@ const server = createServer(async (req, res) => {
         parsed.cmd === "stroke" ||
         parsed.cmd === "sheet" ||
         parsed.cmd === "create" ||
+        parsed.cmd === "character" ||
+        parsed.cmd === "asset" ||
+        parsed.cmd === "customize" ||
         parsed.cmd === "import_png" ||
         parsed.cmd === "import_username" ||
         parsed.cmd === "history" ||
@@ -357,7 +407,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (path === "/api") {
-      res.end(JSON.stringify(db.list()));
+      res.end(JSON.stringify(db.list(false, true)));
       return;
     }
     const prevReq = /^\/api\/(\d+)\/prev$/.exec(path);

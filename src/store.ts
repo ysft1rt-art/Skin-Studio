@@ -1,3 +1,4 @@
+import { characterLayers, reviseCharacter, type Recipe } from "./character.ts";
 import { render } from "./render.ts";
 import { db, atomic, snapshot, setting, setSetting } from "./database.ts";
 import { root, home } from "./paths.ts";
@@ -15,6 +16,9 @@ import { PNG } from "pngjs";
 import {
   empty,
   inspect,
+  changedParts,
+  each,
+  surfaces,
   offset,
   quantizeOuterAlpha,
   rect,
@@ -43,7 +47,14 @@ export const input = join(home, "imports"),
 export function encode(p: Pixels, width = 64, height = 64) {
   const png = new PNG({ width, height });
   png.data = Buffer.from(p);
-  return PNG.sync.write(png);
+  // Flat-color previews compress well without searching five filters per row.
+  return width === 64 && height === 64
+    ? PNG.sync.write(png)
+    : PNG.sync.write(png, {
+        filterType: 0,
+        deflateLevel: 3,
+        deflateStrategy: 0,
+      });
 }
 function upgradeLegacySkin(data: Uint8Array): Pixels {
   const out = empty();
@@ -156,10 +167,12 @@ type Row = {
   pos: number;
   last: number;
   first: number;
+  upload?: string;
 };
 function meta(r: Row): Meta {
   return {
     id: r.id,
+    ...(r.upload ? { mineSkin: JSON.parse(r.upload) } : {}),
     name: r.name,
     model: r.model,
     revision: r.revision,
@@ -173,18 +186,23 @@ const projectFields =
 function metaById(id: number): Meta {
   const r = db
     .prepare(
-      "SELECT " + projectFields + " FROM projects p WHERE p.id=? AND p.archived=0",
+      "SELECT " +
+        projectFields +
+        " FROM projects p WHERE p.id=? AND p.archived=0",
     )
     .get(id) as Row | undefined;
   if (!r) throw Error("Proje bulunamadı");
   return meta(r);
 }
-export function list(archived = false) {
+export function list(archived = false, includeUploads = false) {
   return (
     db
       .prepare(
         "SELECT " +
           projectFields +
+          (includeUploads
+            ? ",(SELECT result FROM agent_uploads u WHERE u.id=p.id AND u.revision=p.revision) AS upload"
+            : "") +
           " FROM projects p WHERE archived=? ORDER BY id DESC",
       )
       .all(Number(archived)) as Row[]
@@ -238,12 +256,53 @@ export function create(
     return metaById(id);
   });
 }
+export function generate(
+  name: string,
+  model: Model,
+  recipe: Recipe,
+  saved: string[] = [],
+) {
+  return atomic(() => {
+    const stack = characterLayers(model, recipe);
+    if (saved.length + stack.length > 24)
+      throw Error("En fazla 24 tasarım katmanı");
+    for (const item of saved) stack.push(loadAsset(item, model, stack.length));
+    const pixels = composite(stack);
+    const m = create(name, model, pixels);
+    db.prepare("INSERT INTO artwork VALUES(?,0,?)").run(m.id, pack(stack));
+    return { ...m, stack, pixels, pos: 0 };
+  });
+}
+export function customize(
+  id: number,
+  revision: number | undefined,
+  patch: Recipe,
+  replace = false,
+) {
+  return atomic(() => {
+    const s = get(id);
+    const stack = reviseCharacter(s.model, s.stack, patch, replace);
+    const meta = update(id, revision ?? s.revision, {
+      action: "layers",
+      stack,
+    });
+    const pixels = composite(stack);
+    return {
+      ...meta,
+      stack,
+      pixels,
+      changed: changedParts(s.model, s.pixels, pixels),
+      pos: s.pos + 1,
+    };
+  });
+}
 export function update(
   id: number,
   revision: number | undefined,
   action:
     | Op[]
     | DesignAction
+    | { action: "layers"; stack: Sheet[] }
     | { action: "batch"; steps: BatchStep[]; quantizeOuterAlpha?: boolean }
     | { locks: Part[] }
     | "undo"
@@ -259,18 +318,48 @@ export function update(
       Array.isArray(action) ||
       (typeof action === "object" && "action" in action)
     ) {
+      const nextKey = Math.max(
+        s.revision + 1,
+        ...s.stack.map((layer) => layer.key + 1),
+      );
       let stack =
-        !Array.isArray(action) && action.action === "batch"
-          ? designBatch(s.model, s.stack, s.locks, action.steps, s.revision + 1)
-          : design(
+        !Array.isArray(action) && action.action === "layers"
+          ? action.stack
+          : !Array.isArray(action) && action.action === "batch"
+            ? designBatch(
+                s.model,
+                s.stack,
+                s.locks,
+                action.steps,
+                s.revision + 1,
+              )
+            : design(
+                s.model,
+                s.stack,
+                s.locks,
+                Array.isArray(action)
+                  ? { action: "paint", key: 0, ops: action }
+                  : action,
+                nextKey,
+              );
+      if (!Array.isArray(action) && action.action === "layers") {
+        if (
+          stack.length > 24 ||
+          stack[0]?.key !== 0 ||
+          new Set(stack.map((l) => l.key)).size !== stack.length
+        )
+          throw Error("Katman sayısı veya anahtarı geçersiz");
+        if (s.locks.length) {
+          for (const layer of stack)
+            checkLocks(
               s.model,
-              s.stack,
               s.locks,
-              Array.isArray(action)
-                ? { action: "paint", key: 0, ops: action }
-                : action,
-              s.revision + 1,
+              s.stack.find((l) => l.key === layer.key)?.pixels ?? empty(),
+              layer.pixels,
             );
+          checkLocks(s.model, s.locks, s.pixels, composite(stack));
+        }
+      }
       if (
         !Array.isArray(action) &&
         action.action === "batch" &&
@@ -290,7 +379,7 @@ export function update(
         id,
         s.pos + 1 - 100,
       );
-      if (stack.length > 1)
+      if (stack.length > 1 || stack[0].recipe)
         db.prepare("INSERT INTO artwork VALUES(?,?,?)").run(
           id,
           s.pos + 1,
@@ -334,6 +423,136 @@ export function update(
     return metaById(id);
   });
 }
+const savedPrefix = "asset:";
+export function savedAssets() {
+  return db
+    .prepare(
+      "SELECT key, json_extract(value,'$.model') AS model FROM settings WHERE key LIKE 'asset:%' ORDER BY key",
+    )
+    .all()
+    .map((row) => ({
+      name: String(row.key).slice(savedPrefix.length),
+      model: row.model,
+    }));
+}
+function loadAsset(name: string, model: Model, key: number): Sheet {
+  const text = setting(savedPrefix + name);
+  if (!text) throw Error("Parça bulunamadı: " + name);
+  const stored = JSON.parse(text);
+  const [layer] = unpack(stored.stack, empty());
+  layer.key = key;
+  if (stored.model === model) return layer;
+  // Face-local nearest-neighbor conversion keeps seams and cutouts aligned.
+  const pixels = empty(),
+    cut: number[] = [],
+    mask = new Set(layer.cut);
+  for (const dst of surfaces(model)) {
+    const src = rect(stored.model, dst);
+    each(dst, (i, x, y) => {
+      const from = offset(
+        src,
+        Math.floor(((x + 0.5) * src.w) / dst.w),
+        Math.floor(((y + 0.5) * src.h) / dst.h),
+      );
+      pixels.set(layer.pixels.subarray(from, from + 4), i);
+      if (mask.has(from)) cut.push(i);
+    });
+  }
+  return { ...layer, pixels, cut };
+}
+export function useAsset(
+  id: number,
+  revision: number | undefined,
+  action: "save" | "apply",
+  name: string,
+  key?: number,
+) {
+  return atomic(() => {
+    const s = get(id);
+    if (revision !== undefined && revision !== s.revision)
+      throw Error("Sürüm değişti");
+    if (action === "save") {
+      if (setting(savedPrefix + name))
+        throw Error("Bu parça adı zaten kullanılıyor");
+      const layer = s.stack.find((l) => l.key === key);
+      if (!layer) throw Error("Kaydedilecek katmanın key değerini belirt");
+      const { pixels, opacity, cut } = layer;
+      setSetting(
+        savedPrefix + name,
+        JSON.stringify({
+          model: s.model,
+          stack: pack([{ key: 0, name, pixels, opacity, cut, visible: true }]),
+        }),
+      );
+      return { name, model: s.model };
+    }
+    const layer = loadAsset(
+      name,
+      s.model,
+      Math.max(...s.stack.map((l) => l.key)) + 1,
+    );
+    return update(id, s.revision, {
+      action: "layers",
+      stack: [...s.stack, layer],
+    });
+  });
+}
+// Corrections live on a removable top sheet. Never invent missing colors.
+export function repair(id: number, revision?: number) {
+  return atomic(() => {
+    const s = get(id);
+    if (revision !== undefined && revision !== s.revision)
+      throw Error("Sürüm değişti");
+    const previous = previousPixels(id);
+    const pixels = empty(),
+      cut: number[] = [];
+    let restored = 0,
+      rounded = 0;
+    for (const r of surfaces(s.model)) {
+      if (s.locks.includes(r.part)) continue;
+      each(r, (i) => {
+        const alpha = s.pixels[i + 3];
+        if (alpha === 255) return;
+        if (r.layer === "base") {
+          if (previous?.[i + 3] === 255) {
+            pixels.set(previous.subarray(i, i + 4), i);
+            restored++;
+          }
+        } else if (alpha > 0) {
+          if (alpha < 128) cut.push(i);
+          else {
+            pixels.set(s.pixels.subarray(i, i + 4), i);
+            pixels[i + 3] = 255;
+          }
+          rounded++;
+        }
+      });
+    }
+    if (restored + rounded > 0)
+      update(id, s.revision, {
+        action: "layers",
+        stack: [
+          ...s.stack,
+          {
+            name: "Otomatik düzeltme",
+            visible: true,
+            opacity: 100,
+            key: Math.max(...s.stack.map((l) => l.key)) + 1,
+            pixels,
+            cut,
+          },
+        ],
+      });
+    const next = get(id);
+    return {
+      id,
+      revision: next.revision,
+      restored,
+      rounded,
+      ...inspect(next.model, next.pixels),
+    };
+  });
+}
 export function previousPixels(id: number): Pixels | null {
   const s = get(id);
   if (!s.undo) return null;
@@ -345,10 +564,18 @@ export function previousPixels(id: number): Pixels | null {
 export function fingerprint() {
   const rows = db
     .prepare(
-      "SELECT id,revision,pos,locks FROM projects WHERE archived=0 ORDER BY id DESC",
+      "SELECT p.id,p.revision,p.pos,p.locks,u.result FROM projects p LEFT JOIN agent_uploads u USING(id,revision) WHERE archived=0 ORDER BY p.id DESC",
     )
-    .all() as { id: number; revision: number; pos: number; locks: string }[];
-  return rows.map((r) => `${r.id}:${r.revision}:${r.pos}:${r.locks}`).join("|");
+    .all() as {
+    id: number;
+    revision: number;
+    pos: number;
+    locks: string;
+    result: string | null;
+  }[];
+  return rows
+    .map((r) => `${r.id}:${r.revision}:${r.pos}:${r.locks}:${r.result ?? ""}`)
+    .join("|");
 }
 export type AgentActivity = {
   agent: string;
@@ -391,11 +618,15 @@ export function exported(id: number, revision?: number) {
   const png = encode(s.pixels);
   return {
     png,
+    id: s.id,
+    revision: s.revision,
+    variant: s.model,
     file: "skin-" + id + "-" + s.model + "-v" + s.revision + ".png",
   };
 }
 export function saveExport(id: number, revision?: number) {
-  const { png, file } = exported(id, revision),
+  const snapshot = exported(id, revision);
+  const { png, file } = snapshot,
     path = join(output, file);
   try {
     writeFileSync(path, png, { flag: "wx" });
@@ -406,7 +637,7 @@ export function saveExport(id: number, revision?: number) {
     )
       throw err;
   }
-  return { path, png };
+  return { path, ...snapshot };
 }
 export function save(id: number, revision?: number) {
   return saveExport(id, revision).path;
