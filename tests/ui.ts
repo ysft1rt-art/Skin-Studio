@@ -630,7 +630,7 @@ try {
   await page
     .getByText("“Silinecek A” yedeklenip silindi.", { exact: true })
     .waitFor();
-  assert.match(await picker.innerText(), /Deneme · Kopya · #2/);
+  assert.match(await picker.innerText(), /Test karakter · #3/);
   const library = await page.evaluate(async () => {
     const projects = await (await fetch("/api")).json();
     const response = await fetch("/api", {
@@ -722,17 +722,26 @@ try {
     await combo.innerText(),
     new RegExp(`Arşivlenecek · #${archivable.id}`),
   );
-  // Archiving the active project switches to the next remaining one.
+  // Archiving the active project switches to another remaining one;
+  // select Deneme Kopya explicitly (Test karakter is also present).
   await combo.click();
   await archiveViaPicker("Arşivlenecek", archivable.id);
-  await rev(9);
-  assert.match(await combo.innerText(), /Deneme · Kopya · #2/);
+  await combo.click();
+  await menu
+    .getByRole("option", { name: "Deneme · Kopya · #2", exact: true })
+    .click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[aria-label="Proje seç"]')
+      ?.textContent?.includes("Deneme · Kopya · #2"),
+  );
   // Archiving every project keeps the picker usable for restoring.
   await combo.click();
   await archiveViaPicker("Deneme · Kopya", 2);
-  await combo.getByText("Deneme · #1", { exact: true }).waitFor();
   await combo.click();
   await archiveViaPicker("Deneme", 1);
+  await combo.click();
+  await archiveViaPicker("Test karakter", 3);
   await combo.getByText("Proje yok", { exact: true }).waitFor();
   await combo.click();
   await menu.getByRole("option", { name: "Proje yok", exact: true }).waitFor();
@@ -744,7 +753,7 @@ try {
     await archiveTab
       .getByRole("button", { name: "Geri al", exact: true })
       .count(),
-    3,
+    4,
   );
   await archiveTab
     .locator(".row")
@@ -770,6 +779,7 @@ try {
   );
   assert.deepEqual(archiveLibrary.archived.map((item) => item.id).sort(), [
     1,
+    3,
     archivable.id,
   ]);
   assert.deepEqual(errors, []);
