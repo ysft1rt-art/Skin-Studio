@@ -196,8 +196,7 @@
   let canvas: HTMLCanvasElement,
     cw = 0,
     ch = 0;
-  let msg = "",
-    offline = false;
+  let msg = "";
   let notice: ReturnType<typeof setTimeout>,
     epoch = 0;
   let hit: (x: number, y: number, sample: boolean) => Hit | undefined;
@@ -704,7 +703,6 @@
     }
     const newest = projects[0]?.id;
     projects = entries;
-    offline = false;
     const active =
       entries.find((a) => a.id === (m?.id ?? preferred)) ?? entries[0];
     if (!active) {
@@ -746,9 +744,7 @@
       const entries: Meta[] = await api();
       if (ticket !== epoch) return;
       await applyEntries(entries, source);
-    } catch {
-      offline = true;
-    }
+    } catch {}
   }
 
   function reset() {
@@ -919,9 +915,7 @@
       .then((s) => {
         preferred = s.active ?? 0;
       })
-      .catch(() => {
-        offline = true;
-      });
+      .catch(() => {});
     if (hasDesktopIpc) {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => sendDesktop("win:show")),
@@ -937,18 +931,11 @@
         void initial
           .then(() => applyEntries(data.projects, data.source))
           .catch(() => {
-            offline = true;
             void sync();
           });
       } catch {
         // ignore malformed event
       }
-    };
-    es.onerror = () => {
-      offline = true;
-    };
-    es.onopen = () => {
-      offline = false;
     };
     es.addEventListener("update", (ev) => {
       try {
@@ -1477,35 +1464,6 @@
 </main>
 <ConfirmHost />
 <Tooltip />
-
-<footer>
-  {#if offline}
-    <span class="dot offline"></span>Bağlantı kesildi
-    <div class="divider"></div>
-  {/if}
-  {m?.model === "slim" ? "Slim" : "Classic"} · 64 × 64 px
-  {#if !mini}
-    <div class="spacer"></div>
-    <span class="help"
-      ><MousePointer2 size={13} />{#if busy}Kaydediliyor…
-      {:else if comparing || tool === "view"}{flat
-          ? "Sürükleyerek taşı"
-          : "Sürükleyerek döndür"} · Tekerlekle yakınlaştır
-      {:else if tool === "pick"}Renk almak için bir piksele tıkla
-      {:else}{tool === "erase" ? "Silgi" : "Kalem"} · {flat
-          ? "2B"
-          : layer === "base"
-            ? "Ana"
-            : "Dış"} · {stack.find((s) => s.key === selected)?.name} · Ctrl+Z ile
-        geri al{/if}</span
-    >
-  {/if}
-  <div class="spacer"></div>
-  {#if offline}<button class="action" on:click={() => location.reload()}
-      >Yeniden bağlan</button
-    >{/if}
-  {#if m}<Check size={14} /> Sürüm {m.revision}{/if}
-</footer>
 
 {#if draggingFile}
   <div class="drop-overlay" role="status" aria-live="polite">

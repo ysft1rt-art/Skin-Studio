@@ -126,7 +126,19 @@ try {
   await welcome.waitFor({ state: "hidden" });
   const second = await page.reload();
   assert.ok(!(await second!.text()).includes("data-agent-welcome"));
-  await page.getByText("Sürüm 1").waitFor();
+  const rev = async (v: number) => {
+    await page.waitForFunction(
+      async (want) => {
+        const res = await fetch("/api");
+        if (!res.ok) return false;
+        const list = await res.json();
+        return Array.isArray(list) && list[0]?.revision === want;
+      },
+      v,
+      { timeout: 5000 },
+    );
+  };
+  await rev(1);
   await page.evaluate(() => document.fonts.ready);
 
   // Verify workspace labels
@@ -152,11 +164,6 @@ try {
     .locator("dialog[open]")
     .screenshot({ path: "test-output/about.png" });
   await page.keyboard.press("Escape");
-  const rev = (v: number) =>
-    page
-      .locator("footer")
-      .getByText("Sürüm " + v)
-      .waitFor();
 
   await page.getByRole("button", { name: "Renk teması" }).click();
   await page.getByRole("menuitemradio", { name: "Zümrüt" }).click();
@@ -589,6 +596,13 @@ try {
     .getByRole("button", { name: "Geri al", exact: true })
     .click();
   await rev(3);
+  await page.waitForFunction(
+    (id) =>
+      document
+        .querySelector('[aria-label="Proje seç"]')
+        ?.textContent?.includes(`Arşivlenecek · #${id}`),
+    archivable.id,
+  );
   assert.match(
     await combo.innerText(),
     new RegExp(`Arşivlenecek · #${archivable.id}`),

@@ -608,12 +608,11 @@ svg {
 #app {
   height: 100dvh;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr) 32px;
+  grid-template-rows: 48px minmax(0, 1fr);
   background: var(--bg);
 }
 
-header,
-footer {
+header {
   display: flex;
   align-items: center;
   padding: 0 14px;
@@ -998,42 +997,9 @@ hr {
   box-shadow: 0 4px 14px #00000028;
 }
 
-footer {
-  border-top: 1px solid var(--line);
-  border-bottom: 0;
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 600;
-  padding: 0 14px;
-}
-
-footer .divider {
-  height: 12px;
-  margin: 0 4px;
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--ok-ring);
-}
-
-.offline {
-  background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-bg);
-}
-
-.help {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .toast {
   position: fixed;
-  bottom: 46px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
@@ -1233,9 +1199,6 @@ header.mini {
 }
 
 @media (max-width: 970px) {
-  .help {
-    display: none;
-  }
   main {
     grid-template-columns: 210px minmax(0, 1fr);
   }
