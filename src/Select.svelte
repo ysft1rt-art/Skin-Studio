@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string | number | boolean">
-  import { ChevronDown, Check } from "@lucide/svelte";
+  import { ChevronDown, Check, Trash2 } from "@lucide/svelte";
   type Option = { value: T; label: string; disabled?: boolean };
   export let value: T;
   export let options: Option[];
@@ -7,6 +7,10 @@
   export let disabled = false;
   export let variant: "mini" | "field" | "pill" = "mini";
   export let change: (value: T) => void = () => {};
+  export let remove: ((value: T) => void | Promise<void>) | undefined =
+    undefined;
+  export let removeLabel: (option: Option) => string = (option) =>
+    option.label + " sil";
   const uid = "sel-" + Math.random().toString(36).slice(2, 8);
   let open = false,
     trigger: HTMLButtonElement,
@@ -53,6 +57,11 @@
     }
     hide(true);
   }
+  function removeOption(o: Option | undefined) {
+    if (!remove || !o || o.disabled) return;
+    hide(true);
+    void remove(o.value);
+  }
   function step(d: number) {
     let i = active;
     for (let n = 0; n < options.length; n++) {
@@ -83,6 +92,9 @@
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       choose(options[active]);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      removeOption(options[active]);
     } else if (e.key === "Tab") hide();
     else if (e.key.length === 1) {
       const k = e.key.toLowerCase(),
@@ -143,21 +155,42 @@
   >
     {#each options as o, i}
       <div
-        class="opt"
+        class="opt-row"
         class:active={i === active}
         class:chosen={o.value === value}
         class:off={o.disabled}
-        role="option"
-        tabindex="-1"
-        aria-selected={o.value === value}
-        aria-disabled={o.disabled}
-        on:pointermove={() => !o.disabled && (active = i)}
-        on:pointerdown={(e) => e.preventDefault()}
-        on:click={() => choose(o)}
-        on:keydown={() => {}}
       >
-        <span>{o.label}</span>
-        {#if o.value === value}<Check size={13} strokeWidth={2.4} />{/if}
+        <div
+          class="opt"
+          role="option"
+          tabindex="-1"
+          aria-selected={o.value === value}
+          aria-disabled={o.disabled}
+          on:pointermove={() => !o.disabled && (active = i)}
+          on:pointerdown={(e) => e.preventDefault()}
+          on:click={() => choose(o)}
+          on:keydown={() => {}}
+        >
+          <span class="label">{o.label}</span>
+          {#if o.value === value}<Check
+              class="check"
+              size={13}
+              strokeWidth={2.4}
+            />{/if}
+        </div>
+        {#if remove}
+          <button
+            type="button"
+            class="opt-delete"
+            tabindex="-1"
+            aria-label={removeLabel(o)}
+            title="Sil (Delete)"
+            on:pointerdown={(e) => e.preventDefault()}
+            on:click={() => removeOption(o)}
+          >
+            <Trash2 size={13} />
+          </button>
+        {/if}
       </div>
     {/each}
   </div>
@@ -249,7 +282,30 @@
     transform-origin: bottom left;
     animation-name: pop-up;
   }
+  .opt-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 7px;
+    white-space: nowrap;
+  }
+  .opt-row.active {
+    background: var(--surface-hover);
+  }
+  .opt-row.chosen {
+    color: var(--accent);
+    background: var(--tint);
+  }
+  .opt-row.off {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .opt-row.off .opt {
+    cursor: default;
+  }
   .opt {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -262,16 +318,35 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .opt.active {
-    background: var(--surface-hover);
-  }
-  .opt.chosen {
+  .opt-row.chosen .opt {
     color: var(--accent);
-    background: var(--tint);
   }
-  .opt.off {
-    opacity: 0.4;
-    cursor: default;
+  .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .check {
+    flex: none;
+  }
+  .opt-delete {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--muted);
+    opacity: 0.72;
+  }
+  .opt-delete:hover:not(:disabled),
+  .opt-row.active .opt-delete {
+    color: var(--danger);
+    background: var(--danger-bg);
+    opacity: 1;
+  }
+  .opt-row.off .opt-delete {
+    pointer-events: none;
   }
   @keyframes pop {
     from {

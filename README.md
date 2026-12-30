@@ -33,10 +33,13 @@ Ajan, editörle aynı proje dosyalarına yerel MCP sunucusu üzerinden erişir. 
 ## Projeler ve yedekler
 
 Üst çubuktaki **klasör simgesi** proje yönetimini açar.
+Üst çubuktaki proje menüsünde her projenin yanındaki çöp kutusu simgesiyle
+onay vererek de silebilirsin; silmeden önce otomatik yedek alınır.
 
 | Yapmak istediğin işlem | Nereden yapılır? |
 | --- | --- |
 | Projeyi yeniden adlandır, çoğalt veya arşivle | **Proje** |
+| Projeyi doğrudan sil (önce yedek alınır) | Üst çubuktaki **proje menüsü** |
 | Önceki bir sürümü ayrı bir projeye kopyala | **Geçmiş** |
 | Arşivlenen projeyi geri al veya kalıcı olarak sil | **Arşiv** |
 | Yedek oluştur veya yedekteki projeleri kopya olarak geri yükle | **Yedekler** |

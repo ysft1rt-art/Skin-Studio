@@ -46,6 +46,7 @@
   import Select from "./Select.svelte";
   import ConfirmHost from "./ConfirmHost.svelte";
   import Tooltip from "./Tooltip.svelte";
+  import { ask } from "./confirm.ts";
   import {
     lightThemes,
     darkThemes,
@@ -628,6 +629,49 @@
     }
   }
 
+  async function deleteProject(id: number) {
+    const project = projects.find((item) => item.id === id);
+    if (!project) return;
+    if (
+      !(await ask({
+        title: "Skin silinsin mi?",
+        message: `“${project.name}” ve tüm geçmişi silinecek. Önce otomatik yedek alınacak; gerekirse Yedekler sekmesinden geri yükleyebilirsin.`,
+        confirm: "Sil",
+        danger: true,
+      }))
+    )
+      return;
+    let archived = false;
+    try {
+      // Keep the existing archive-then-delete workflow so direct deletion uses
+      // the same revision checks and automatic backup as the Archive tab.
+      await api("/api", {
+        cmd: "manage",
+        action: "archive",
+        id,
+        revision: project.revision,
+      });
+      archived = true;
+      await api("/api", {
+        cmd: "manage",
+        action: "delete",
+        id,
+        revision: project.revision + 1,
+      });
+      await refresh();
+      tell(`“${project.name}” yedeklenip silindi.`);
+    } catch (error) {
+      await refresh();
+      tell(
+        archived
+          ? `“${project.name}” arşivlendi ancak silinemedi. Arşiv sekmesinden yeniden deneyebilirsin.`
+          : error instanceof Error
+            ? error.message
+            : "Skin silinemedi.",
+      );
+    }
+  }
+
   async function applyEntries(
     entries: Meta[],
     source: "init" | "ui" | "agent",
@@ -958,6 +1002,7 @@
       : [{ value: 0, label: "Proje yok" }]}
     disabled={!projects.length}
     change={(id) => load(id, true)}
+    remove={projects.length ? deleteProject : undefined}
   />
   {#if !mini}
     <button

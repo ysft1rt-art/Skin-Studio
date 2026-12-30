@@ -204,7 +204,7 @@ try {
   });
   await btn("Ajan bağlantıları").click();
   await btn("Antigravity bağla").click();
-  await page.getByText(/Kayıt eklendi.*17 MCP/).waitFor();
+  await page.getByText(/yönlendirme becerisi eklendi.*17 MCP/).waitFor();
   await btn("Antigravity bağlantısını test et").click();
   await page.getByText(/Kayıt doğrulandı.*17 MCP/).waitFor();
   await page.screenshot({ path: "test-output/agents.png" });
@@ -228,7 +228,7 @@ try {
     /mcp.ts$/,
   );
   await btn("Antigravity bağlantısını kaldır").click();
-  await page.getByText(/Kayıt kaldırıldı/).waitFor();
+  await page.getByText(/yönlendirme becerisi kaldırıldı/).waitFor();
   await btn("Bağlantı penceresini kapat").click();
 
   // Verify MCP agent edit syncs live via SSE and read-only compare works
@@ -433,6 +433,103 @@ try {
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,
+  );
+
+  // Delete projects directly from the header picker, with confirmation and backup.
+  await page.setViewportSize({ width: 1366, height: 820 });
+  const createProject = (projectName: string) =>
+    page.evaluate(async (name) => {
+      const response = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: "create", name, model: "classic" }),
+      });
+      if (!response.ok) throw Error("Proje oluşturulamadı");
+      return response.json();
+    }, projectName);
+  const removableB = await createProject("Silinecek B");
+  const removableA = await createProject("Silinecek A");
+  await page.waitForTimeout(400);
+  const picker = page.getByLabel("Proje seç");
+  await picker.click();
+  await page
+    .getByRole("option", {
+      name: `Silinecek A · #${removableA.id}`,
+      exact: true,
+    })
+    .waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: "test-output/project-menu.png" });
+  await page
+    .getByRole("button", {
+      name: `Silinecek A · #${removableA.id} sil`,
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Vazgeç", exact: true }).click();
+  await picker.click();
+  await page
+    .getByRole("option", {
+      name: `Silinecek A · #${removableA.id}`,
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole("button", {
+      name: `Silinecek B · #${removableB.id} sil`,
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Sil", exact: true }).click();
+  await page
+    .getByText("“Silinecek B” yedeklenip silindi.", { exact: true })
+    .waitFor();
+  await picker.click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/${removableA.id}`) && response.ok(),
+    ),
+    page
+      .getByRole("option", {
+        name: `Silinecek A · #${removableA.id}`,
+        exact: true,
+      })
+      .click(),
+  ]);
+  await picker.click();
+  await page
+    .getByRole("button", {
+      name: `Silinecek A · #${removableA.id} sil`,
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Sil", exact: true }).click();
+  await page
+    .getByText("“Silinecek A” yedeklenip silindi.", { exact: true })
+    .waitFor();
+  assert.match(await picker.innerText(), /Deneme · Kopya · #2/);
+  const library = await page.evaluate(async () => {
+    const projects = await (await fetch("/api")).json();
+    const response = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd: "library" }),
+    });
+    return {
+      projects,
+      backups: (await response.json()).backups as { name: string }[],
+    };
+  });
+  assert.ok(
+    !library.projects.some((item: { id: number }) => item.id === removableA.id),
+  );
+  assert.ok(
+    !library.projects.some((item: { id: number }) => item.id === removableB.id),
+  );
+  assert.ok(
+    library.backups.filter((backup) => backup.name.startsWith("delete-"))
+      .length >= 2,
   );
   assert.deepEqual(errors, []);
   console.log("UI OK");
