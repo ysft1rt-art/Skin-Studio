@@ -380,6 +380,9 @@
     border-radius: 12px;
     overflow: hidden;
   }
+  .headline + .clients {
+    margin-top: 18px;
+  }
   .item {
     padding: 10px 12px;
   }
