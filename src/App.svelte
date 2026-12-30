@@ -199,7 +199,9 @@
   let msg = "";
   let notice: ReturnType<typeof setTimeout>,
     epoch = 0;
-  let hit: (x: number, y: number, sample: boolean) => Hit | undefined;
+  let hit:
+    | ((x: number, y: number, sample: boolean) => Hit | undefined)
+    | undefined;
   let drag:
     | {
         x: number;
@@ -773,9 +775,21 @@
       tell("Kaydetme sürüyor, tekrar dene");
       return;
     }
-    const paint =
+    let paint =
       !mini && !comparing && tool !== "view" && e.button === 0 && !e.shiftKey;
     if (!paint && e.currentTarget === detail) return;
+    // Kalemle derinin dışındaki boş alana basılırsa bu bir vuruş değil,
+    // gezinme sürüklemesidir: araca geç ve aynı sürüklemeyle döndür/kaydır.
+    if (
+      paint &&
+      tool === "draw" &&
+      e.currentTarget !== detail &&
+      hit &&
+      !locate(e, false)
+    ) {
+      tool = "view";
+      paint = false;
+    }
     if (paint) {
       playing = false;
       if (tool === "pick") {

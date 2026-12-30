@@ -375,7 +375,7 @@ try {
   assert.match(await page.getByLabel("Proje seç").innerText(), /#2/);
   assert.equal(
     await page.evaluate(() => document.documentElement.dataset.theme),
-    "dark",
+    "antrasit",
   );
   // A drag on the face is a single persistent edit.
   await btn("Kalem").click();
@@ -425,6 +425,16 @@ try {
   });
   await rev(9);
   assert.deepEqual(await firstRow(), drawn);
+  // A Kalem press on empty background switches to Gezin and drags the
+  // view instead of starting a stroke: the tool flips and no edit lands.
+  assert.equal(await btn("Kalem").getAttribute("aria-pressed"), "true");
+  const viewBox = (await view.boundingBox())!;
+  await page.mouse.move(viewBox.x + 5, viewBox.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(viewBox.x + 85, viewBox.y + 45);
+  await page.mouse.up();
+  assert.equal(await btn("Gezin").getAttribute("aria-pressed"), "true");
+  await rev(9);
   // Verify responsive mobile layout
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Proje yönetimi").click();
